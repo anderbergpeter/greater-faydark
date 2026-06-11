@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Greater Faydark</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; height: 100%; }
+  #app canvas { display: block; }
+  .eqfont { font-family: Georgia, 'Times New Roman', serif; }
+
+  /* loading screen */
+  #loading {
+    position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 40%, #0c1a14 0%, #000 75%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 50; transition: opacity 1.2s; color: #ffe9a8;
+  }
+  #loading h1 {
+    font-family: Georgia, serif; font-size: 64px; letter-spacing: 10px; margin: 0 0 4px 0;
+    color: #d8c98a; text-shadow: 0 0 22px rgba(120, 220, 160, 0.35), 2px 2px 2px #000;
+    font-variant: small-caps;
+  }
+  #loading h2 {
+    font-family: Georgia, serif; font-weight: normal; letter-spacing: 4px;
+    color: #8fb89a; margin: 0 0 50px 0; font-size: 18px; font-variant: small-caps;
+  }
+  #enterbtn {
+    font-family: Georgia, serif; font-size: 22px; letter-spacing: 2px;
+    background: linear-gradient(#2c3c30, #15211a); color: #ffe9a8;
+    border: 1px solid #5a7a62; border-radius: 3px; padding: 12px 44px; cursor: pointer;
+    text-shadow: 1px 1px 1px #000;
+  }
+  #enterbtn:hover { background: linear-gradient(#3a5040, #1c2c22); box-shadow: 0 0 18px rgba(140, 230, 170, 0.25); }
+  #loadhint { margin-top: 26px; color: #7a8a7a; font-size: 13px; letter-spacing: 1px; font-family: Georgia, serif; }
+  .blink { animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* zone-in text */
+  #zonetext {
+    position: fixed; top: 18%; width: 100%; text-align: center; pointer-events: none;
+    font-family: Georgia, serif; font-size: 30px; color: #ffe9a8; letter-spacing: 1px;
+    text-shadow: 2px 2px 3px #000; opacity: 0; transition: opacity 1.8s; z-index: 20;
+  }
+
+  /* chat */
+  #chat {
+    position: fixed; left: 14px; bottom: 14px; width: 470px; max-height: 200px;
+    background: rgba(8, 12, 10, 0.55); border: 1px solid rgba(120, 150, 120, 0.35);
+    border-radius: 3px; padding: 8px 12px; font-family: Georgia, serif; font-size: 14px;
+    line-height: 1.45; color: #e8e0c0; z-index: 20; pointer-events: none;
+    text-shadow: 1px 1px 1px #000; overflow: hidden;
+  }
+
+  /* player window */
+  #playerwin {
+    position: fixed; left: 14px; top: 14px; width: 190px;
+    background: rgba(8, 12, 10, 0.55); border: 1px solid rgba(120, 150, 120, 0.35);
+    border-radius: 3px; padding: 8px 12px; font-family: Georgia, serif; z-index: 20;
+    color: #e8e0c0; text-shadow: 1px 1px 1px #000;
+  }
+  #playerwin .pname { color: #aee3ff; font-size: 16px; }
+  #playerwin .ptitle { color: #8fa890; font-size: 11px; margin-bottom: 6px; letter-spacing: 1px; }
+  .bar { height: 9px; background: #1a0d0d; border: 1px solid #000; border-radius: 2px; margin: 3px 0; overflow: hidden; }
+  .bar > div { height: 100%; }
+  #hpbar { width: 100%; background: linear-gradient(#c33, #801818); }
+  #manabar { width: 100%; background: linear-gradient(#3a6ac8, #1c3a80); }
+
+  /* compass + location */
+  #compass {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(8, 12, 10, 0.55); border: 1px solid rgba(120, 150, 120, 0.35);
+    border-radius: 3px; padding: 4px 24px; font-family: Georgia, serif; z-index: 20;
+    text-align: center; color: #ffe9a8; text-shadow: 1px 1px 1px #000;
+  }
+  #compassneedle { font-size: 20px; letter-spacing: 2px; }
+  #loc { font-size: 11px; color: #8fb89a; letter-spacing: 2px; font-variant: small-caps; }
+
+  /* selo's indicator */
+  #selos {
+    display: none; position: fixed; top: 74px; left: 50%; transform: translateX(-50%);
+    font-family: Georgia, serif; font-size: 13px; color: #a8d8ff; z-index: 20;
+    text-shadow: 1px 1px 1px #000; letter-spacing: 1px;
+  }
+
+  /* help */
+  #help {
+    position: fixed; right: 14px; top: 14px; width: 235px;
+    background: rgba(8, 12, 10, 0.55); border: 1px solid rgba(120, 150, 120, 0.35);
+    border-radius: 3px; padding: 10px 14px; font-family: Georgia, serif; font-size: 13px;
+    color: #cfc8a8; z-index: 20; line-height: 1.7; text-shadow: 1px 1px 1px #000;
+  }
+  #help b { color: #ffe9a8; }
+  #help .htitle { color: #ffe9a8; font-size: 14px; letter-spacing: 1px; font-variant: small-caps; }
+
+  #mousehint {
+    position: fixed; bottom: 18px; width: 100%; text-align: center; pointer-events: none;
+    font-family: Georgia, serif; font-size: 14px; color: #9fb8a0; z-index: 19;
+    text-shadow: 1px 1px 1px #000;
+  }
+
+  #redflash {
+    position: fixed; inset: 0; background: radial-gradient(ellipse, transparent 40%, rgba(180,0,0,0.7));
+    pointer-events: none; opacity: 0; transition: opacity 0.5s; z-index: 30;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="redflash"></div>
+<div id="zonetext" class="eqfont"></div>
+
+<div id="playerwin">
+  <div class="pname">Abac</div>
+  <div class="ptitle">Wood Elf Bard &mdash; Level 5</div>
+  <div class="bar"><div id="hpbar"></div></div>
+  <div class="bar"><div id="manabar"></div></div>
+</div>
+
+<div id="compass">
+  <div id="compassneedle">N</div>
+  <div id="loc">Greater Faydark</div>
+</div>
+
+<div id="selos">&#9835; Selo&rsquo;s Accelerando &#9835;</div>
+
+<div id="help">
+  <div class="htitle">Commands</div>
+  <b>W A S D</b> &mdash; move<br>
+  <b>Mouse</b> &mdash; look (click to lock)<br>
+  <b>Scroll</b> &mdash; zoom camera<br>
+  <b>Space</b> &mdash; jump<br>
+  <b>M</b> &mdash; play your lute<br>
+  <b>1</b> &mdash; Selo&rsquo;s Accelerando (run!)<br>
+  <b>H</b> &mdash; hide this window<br>
+  <div style="margin-top:8px; color:#8fa890; font-size:12px;">
+    Ride the lifts up to Kelethin.<br>Beware the orc camp to the east.
+  </div>
+</div>
+
+<div id="chat"></div>
+<div id="mousehint">Click to capture the mouse</div>
+
+<div id="loading">
+  <h1>Greater Faydark</h1>
+  <h2>The Faydark &mdash; Kingdom of the Wood Elves</h2>
+  <button id="enterbtn">Enter Norrath</button>
+  <div id="loadhint" class="blink">LOADING, PLEASE WAIT...</div>
+</div>
+
+<script>
+  // The game modules can only load from a web server, not straight from disk.
+  if (location.protocol === 'file:') {
+    const h = document.getElementById('loadhint');
+    h.classList.remove('blink');
+    h.style.color = '#e8a0a0';
+    h.innerHTML = 'Spelet kan inte startas direkt från filen.<br>Dubbelklicka på <b>&quot;Starta Greater Faydark.bat&quot;</b> i samma mapp i stället.';
+    document.getElementById('enterbtn').style.opacity = 0.35;
+  } else {
+    // if the game hasn't announced itself after a few seconds, something broke
+    setTimeout(() => {
+      if (!window.GFD) {
+        const h = document.getElementById('loadhint');
+        h.classList.remove('blink');
+        h.style.color = '#e8a0a0';
+        h.innerHTML = 'Något gick fel när spelet laddades.<br>Prova att ladda om sidan (F5). Om det inte hjälper, tryck F12 och skicka felmeddelandet till Claude.';
+      }
+    }, 4000);
+  }
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
