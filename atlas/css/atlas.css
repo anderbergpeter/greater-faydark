@@ -105,6 +105,8 @@ button { font-family: inherit; }
 .tb:hover { color: var(--gold); }
 .tb.active { color: var(--gold); border-color: var(--gold-dim); background: rgba(50, 60, 48, 0.8); }
 #hint { margin-left: auto; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#layers .lbl { opacity: 0.7; margin-right: 2px; }
+#introstatus { min-height: 16px; }
 
 /* ---------- tooltip ---------- */
 #tip {

@@ -112,93 +112,17 @@ for e in edges:
         pass
 
 # ---------- world layout ----------
-# Hand placed anchors (x east, y north) in world units (~1000 EverQuest feet). Everything else is placed
-# next to its neighbour on the side where the zone line is.
-ANCHORS = {
- # Antonica
- 'halas': (0, 31), 'everfrost': (0, 24), 'blackburrow': (1.5, 18.5), 'qeytoqrg': (1, 13), 'qrg': (-4.5, 16.5),
- 'qeynos2': (-5.5, 11), 'qeynos': (-5.5, 6.5), 'qey2hh1': (8.5, 13), 'northkarana': (16.5, 13), 'eastkarana': (24.5, 14),
- 'highpass': (31.5, 14.5), 'beholder': (28.5, 20.5), 'runnyeye': (34, 22.5), 'misty': (40, 20.5), 'rivervale': (40.5, 14.5),
- 'kithicor': (34.5, 8.5), 'commons': (30, 2), 'ecommons': (38.5, 2), 'freportw': (45.5, 2), 'freportn': (46.5, 6),
- 'freporte': (50, 2), 'nektulos': (44.5, 10.5), 'neriaka': (48.5, 15.5), 'lavastorm': (53, 13.5),
- 'nro': (46.5, -6.5), 'oasis': (44.5, -13.5), 'sro': (40, -20.5), 'innothule': (32, -22.5), 'feerrott': (24, -18.5),
- 'rathemtn': (22, -10), 'lakerathe': (18, -3), 'southkarana': (16.5, 5), 'oot': (62, 2), 'erudsxing': (-15, 7),
- # Odus
- 'erudnext': (-26, 9), 'tox': (-26, 2.5), 'kerraridge': (-33, 1.5), 'paineel': (-23.5, -4.5), 'warrens': (-30, -6),
- 'stonebrunt': (-30, -12.5),
- # Faydwer
- 'butcher': (74, 2), 'kaladima': (67.5, -2.5), 'cauldron': (78, -5), 'gfaydark': (82, 4.5), 'crushbone': (83, 11.5),
- 'felwithea': (90, 4.5), 'lfaydark': (86, -3.5), 'mistmoore': (86.5, -10.5), 'steamfont': (93.5, -5),
- # Kunark
- 'timorous': (96, -20), 'firiona': (106, 0), 'lakeofillomen': (108, 9), 'warslikswood': (112, 18), 'cabwest': (118.5, 17),
- 'cabeast': (121.5, 17), 'fieldofbone': (127.5, 20), 'swampofnohope': (117, 4), 'frontiermtns': (124.5, 8),
- 'overthere': (132, 13), 'skyfire': (134, 3), 'dreadlands': (111, -10), 'burningwood': (128, -4.5), 'trakanon': (115, -3)
- , 'emeraldjungle': (122, -12),
- # Velious
- 'iceclad': (38, -42), 'eastwastes': (50, -44), 'greatdivide': (50, -55), 'wakening': (63, -48), 'skyshrine': (72, -45),
- 'cobaltscar': (78, -52), 'sirens': (76, -60), 'westwastes': (64, -65),
-}
-PLANE_OVER = {'fearplane': 'feerrott', 'hateplane': 'lavastorm', 'airplane': 'freporte', 'growthplane': 'wakening', 'mischiefplane': 'templeveeshan'}
+from world_layout import layout, center as wl_center
+off, level, worst = layout(Z | {}, edges) if False else layout({z: dict(d, bounds=meta[z]['bounds']) for z, d in Z.items()}, edges)
+print('stitch residuals (map units):', [(round(r), a, b) for r, a, b in worst])
+pos = {}
+for z in Z:
+    cx, cy = wl_center({'bounds': meta[z]['bounds']}, off[z])
+    pos[z] = [cx / 1000.0, -cy / 1000.0]  # x east, y north, ~1000 EQ units per unit
 
 def radius(z):
     b = meta[z]['bounds']; w = b[3] - b[0]; h = b[4] - b[1]
-    r = math.sqrt(max(w * h, 1)) / 2000.0
-    if Z[z]['type'] in ('city', 'dungeon'): r = min(r, 2.2)
-    return max(1.3, min(r, 5.0))
-
-pos = {z: list(v) for z, v in ANCHORS.items()}
-neighbours = {}
-for e in edges:
-    neighbours.setdefault(e['a'], []).append(e)
-
-def place_round(z):
-    """place z next to an already placed neighbour, on the side of z's zone line inside that neighbour"""
-    for e in neighbours.get(z, []):
-        n = e['b']
-        if n not in pos or n in PLANE_OVER: continue
-        r = by_pair.get((n, z))
-        if r and r['ax'] is not None:
-            cx, cy, _ = center(n)
-            dx, dy = r['ax'] - cx, -(r['ay'] - cy)  # map y is south-positive; world y is north-positive
-        else:
-            dx, dy = 1, 0
-        d = math.hypot(dx, dy) or 1
-        dist = radius(n) + radius(z) + 0.6
-        pos[z] = [pos[n][0] + dx / d * dist, pos[n][1] + dy / d * dist]
-        return True
-    return False
-
-pending = [z for z in Z if z not in pos and z not in PLANE_OVER]
-for _ in range(6):
-    pending = [z for z in pending if not place_round(z)]
-for z in pending:
-    print('could not place', z); pos[z] = [0, 0]
-for p, over in PLANE_OVER.items():
-    pos[p] = [pos[over][0] + 1.0, pos[over][1] + 1.0]
-
-# relax overlaps for non-anchored zones
-movable = [z for z in Z if z not in ANCHORS and z not in PLANE_OVER]
-for it in range(400):
-    for z in movable:
-        fx = fy = 0
-        for o in Z:
-            if o == z or o in PLANE_OVER: continue
-            dx, dy = pos[z][0] - pos[o][0], pos[z][1] - pos[o][1]
-            d = math.hypot(dx, dy) or 0.01
-            minD = radius(z) + radius(o) + 0.4
-            if d < minD:
-                k = (minD - d) * 0.5
-                fx += dx / d * k; fy += dy / d * k
-        # pull toward connected neighbours
-        for e in neighbours.get(z, []):
-            n = e['b']
-            if n in PLANE_OVER: continue
-            dx, dy = pos[n][0] - pos[z][0], pos[n][1] - pos[z][1]
-            d = math.hypot(dx, dy) or 0.01
-            want = radius(z) + radius(n) + 0.6
-            if d > want:
-                fx += dx / d * (d - want) * 0.05; fy += dy / d * (d - want) * 0.05
-        pos[z][0] += fx; pos[z][1] += fy
+    return max(0.6, math.sqrt(max(w * h, 1)) / 2000.0)
 
 # markers for edges with no coordinates: zone edge toward the neighbour
 for e in edges:
@@ -232,10 +156,10 @@ for z, d in Z.items():
     zem, zempct = parse_zem(w.get('zem'))
     desc = (w.get('desc') or '').replace('300px|right', '').strip()
     if desc.startswith(':Having trouble'): desc = ''
-    zones[z] = dict(d, pos=[round(pos[z][0], 2), round(pos[z][1], 2)], r=round(radius(z), 2),
+    zones[z] = dict(d, pos=[round(pos[z][0], 2), round(pos[z][1], 2)], r=round(radius(z), 2), off=[round(off[z][0], 1), round(off[z][1], 1)], level=level[z],
                     bounds=b, lines=meta[z]['n'], wiki=WIKI.get(z, d['long']),
                     levels=w.get('lvl', ''), zem=zem, zemPct=zempct, succor=w.get('suc', ''),
-                    desc=desc, pois=w.get('pois', []), who=w.get('who', ''), floatsOver=PLANE_OVER.get(z))
+                    desc=desc, pois=w.get('pois', []), who=w.get('who', ''), floatsOver={'fearplane': 'feerrott', 'hateplane': 'lavastorm', 'airplane': 'freporte', 'growthplane': 'wakening', 'mischiefplane': 'templeveeshan'}.get(z))
 
 json.dump(dict(zones=zones, edges=edges), open(OUT, 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 print('zones', len(zones), 'edges', len(edges), 'approx markers', sum(1 for e in edges if e.get('approx')),

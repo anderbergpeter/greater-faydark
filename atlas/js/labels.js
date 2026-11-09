@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const registry = [];
-let viewportH = window.innerHeight;
+let viewportH = Math.max(window.innerHeight, 400);
 
 /** Text sprite with constant on-screen size. px = text height in CSS pixels. */
 export function makeLabel(text, { px = 16, color = '#e8d59a', outline = '#000', bg = null, font = 'Georgia, serif', bold = false, maxWidth = 420 } = {}) {
@@ -49,7 +49,7 @@ function applyScale(spr) {
 export function setLabelScale(spr, s) { spr.userData.labelScale = s; applyScale(spr); }
 
 export function onResizeLabels() {
-  viewportH = window.innerHeight;
+  viewportH = Math.max(window.innerHeight, 400);
   for (const s of registry) applyScale(s);
 }
 

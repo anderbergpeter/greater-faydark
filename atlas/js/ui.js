@@ -35,12 +35,12 @@ export class UI {
     }
     this.crumbs.innerHTML = parts.join('');
     this.crumbs.querySelectorAll('a').forEach((a) => {
-      a.onclick = () => a.dataset.go ? this.app.goWorld() : this.app.goWorld(a.dataset.cont);
+      a.onclick = () => a.dataset.go ? this.app.flyWorld() : this.app.flyContinent(a.dataset.cont);
     });
   }
 
   // ---------- panel ----------
-  showZone(z, { inZone = false } = {}) {
+  showZone(z) {
     const edges = edgesFrom(z.short);
     const Z = zones();
     const conn = edges.map((e) => {
@@ -63,23 +63,23 @@ export class UI {
       </table>
       ${z.desc ? `<p>${esc(z.desc)}${z.desc.length >= 395 ? '…' : ''}</p>` : ''}
       <div class="actions">
-        ${inZone ? `<button class="btn alt" data-act="world">Tillbaka till världen</button>` : `<button class="btn" data-act="enter">Zona in</button>`}
+        <button class="btn" data-act="fly">Flyg dit</button>
+        <button class="btn alt" data-act="close">Zooma ner</button>
         <a class="btn alt" href="${wikiUrl}" target="_blank" rel="noopener">P99 Wiki ↗</a>
       </div>
+      ${z.level === -1 ? `<p class="srcnote">Underjordisk zon: visas i lagret "Underjord ${z.depth}" (piltangent ner).</p>` : ''}
       <h3>Kopplingar (${edges.length})</h3>
       <ul class="conn">${conn || '<li><span class="k"></span>Inga kända zonlinjer</li>'}</ul>
       ${pois ? `<h3>Platser (från wikins karta)</h3><ul>${pois}</ul>` : ''}
       <div class="srcnote">Källor: Brewalls kartfiler, EQEmu/PEQ zone_points, wiki.project1999.com</div>`;
-    this.body.querySelector('[data-act="enter"]')?.addEventListener('click', () => this.app.enterZone(z.short));
-    this.body.querySelector('[data-act="world"]')?.addEventListener('click', () => this.app.goWorld());
+    this.body.querySelector('[data-act="fly"]')?.addEventListener('click', () => this.app.flyToZone(z.short, 'overview'));
+    this.body.querySelector('[data-act="close"]')?.addEventListener('click', () => this.app.flyToZone(z.short, 'close'));
     this.body.querySelectorAll('.conn li[data-zone]').forEach((li) => {
       li.onclick = () => {
         const [a, b] = li.dataset.edge.split('|');
         const e = edgesFrom(a).find((x) => x.b === b);
-        inZone ? this.app.enterZone(b, e) : this.app.selectZone(b);
+        this.app.flyToEdge(e);
       };
-      li.onmouseenter = () => this.app.hoverFromPanel(li.dataset.zone);
-      li.onmouseleave = () => this.app.hoverFromPanel(null);
     });
     this.panel.classList.remove('hidden');
     this.panel.scrollTop = 0;
@@ -128,6 +128,12 @@ export class UI {
   }
   _pick(short) {
     this.searchbox.value = ''; this.results.classList.remove('open'); this.searchbox.blur();
-    this.app.enterZone(short);
+    this.app.selectZone(short, true);
+  }
+
+  /** initial build progress on the intro screen */
+  progress(done, total, name) {
+    const el = document.getElementById('introstatus');
+    if (el) el.textContent = `Bygger Norrath… ${done}/${total}  ${name}`;
   }
 }

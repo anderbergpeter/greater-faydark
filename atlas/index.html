@@ -31,16 +31,22 @@
 <!-- bottom toolbar -->
 <footer id="toolbar">
   <div class="group">
-    <button id="btn-world" class="tb active" title="Världskarta (W)">Världen</button>
+    <button id="btn-world" class="tb" title="Hela världen (Esc)">Världen</button>
     <button id="btn-fly" class="tb" title="Flygläge: WASD + mus (F)">Flyg</button>
     <button id="btn-labels" class="tb active" title="Visa/dölj etiketter (L)">Etiketter</button>
+  </div>
+  <div class="group" id="layers">
+    <span class="lbl">Lager:</span>
+    <button class="tb active" data-layer="0" title="Ytan (pil upp)">Ytan</button>
+    <button class="tb" data-layer="1" title="Dungeons nivå 1 (pil ner)">Underjord 1</button>
+    <button class="tb" data-layer="2" title="Dungeons nivå 2 (pil ner igen)">Underjord 2</button>
   </div>
   <div class="group" id="expfilter">
     <label><input type="checkbox" data-exp="0" checked /> Classic</label>
     <label><input type="checkbox" data-exp="1" checked /> Kunark</label>
     <label><input type="checkbox" data-exp="2" checked /> Velious</label>
   </div>
-  <div class="group" id="hint">Vänster mus: rotera · Höger mus / Shift: panorera · Scroll: zooma · Klicka på en zon för att zona</div>
+  <div class="group" id="hint">Scroll: zooma mot muspekaren · Vänster mus: rotera · Höger mus: panorera · Klicka på en zon för info</div>
 </footer>
 
 <!-- hover tooltip -->
@@ -57,8 +63,9 @@
 <!-- intro -->
 <div id="intro">
   <h1>NORRATH ATLAS</h1>
-  <h2>En interaktiv 3D-karta över Project 1999</h2>
-  <p>Alla zoner från Classic, Kunark och Velious. Kartlinjerna kommer från Brewalls kartfiler,
+  <h2>Hela Project 1999-världen i 3D</h2>
+  <p>Alla zoner från Classic, Kunark och Velious, hopsydda vid sina zonlinjer till en enda sammanhängande
+     värld. Zooma från hela Norrath ner till en druidring. Kartgeometrin kommer från Brewalls kartfiler,
      zonlinjerna från EQEmu/PEQ och zoninformationen från Project 1999-wikin.</p>
   <button id="enterbtn">Enter Norrath</button>
   <div id="introstatus">Laddar zondata…</div>
