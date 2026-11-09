@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Norrath Atlas — Project 1999</title>
+<link rel="stylesheet" href="./css/atlas.css" />
+</head>
+<body>
+<div id="app"></div>
+
+<!-- top bar -->
+<header id="topbar">
+  <div id="brand">
+    <span class="brand-title">NORRATH ATLAS</span>
+    <span class="brand-sub">Project 1999 · Classic · Kunark · Velious</span>
+  </div>
+  <nav id="crumbs"></nav>
+  <div id="search">
+    <input id="searchbox" type="text" placeholder="Sök zon… (t.ex. Guk, Karana, kael)" autocomplete="off" spellcheck="false" />
+    <div id="searchresults"></div>
+  </div>
+</header>
+
+<!-- side panel -->
+<aside id="panel" class="hidden">
+  <button id="panelclose" title="Stäng">×</button>
+  <div id="panelbody"></div>
+</aside>
+
+<!-- bottom toolbar -->
+<footer id="toolbar">
+  <div class="group">
+    <button id="btn-world" class="tb active" title="Världskarta (W)">Världen</button>
+    <button id="btn-fly" class="tb" title="Flygläge: WASD + mus (F)">Flyg</button>
+    <button id="btn-labels" class="tb active" title="Visa/dölj etiketter (L)">Etiketter</button>
+  </div>
+  <div class="group" id="expfilter">
+    <label><input type="checkbox" data-exp="0" checked /> Classic</label>
+    <label><input type="checkbox" data-exp="1" checked /> Kunark</label>
+    <label><input type="checkbox" data-exp="2" checked /> Velious</label>
+  </div>
+  <div class="group" id="hint">Vänster mus: rotera · Höger mus / Shift: panorera · Scroll: zooma · Klicka på en zon för att zona</div>
+</footer>
+
+<!-- hover tooltip -->
+<div id="tip" class="hidden"></div>
+
+<!-- zone-in overlay -->
+<div id="loading" class="hidden">
+  <div class="loadbox">
+    <div class="loadtitle" id="loadtitle">LOADING, PLEASE WAIT...</div>
+    <div class="loadsub" id="loadsub"></div>
+  </div>
+</div>
+
+<!-- intro -->
+<div id="intro">
+  <h1>NORRATH ATLAS</h1>
+  <h2>En interaktiv 3D-karta över Project 1999</h2>
+  <p>Alla zoner från Classic, Kunark och Velious. Kartlinjerna kommer från Brewalls kartfiler,
+     zonlinjerna från EQEmu/PEQ och zoninformationen från Project 1999-wikin.</p>
+  <button id="enterbtn">Enter Norrath</button>
+  <div id="introstatus">Laddar zondata…</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "../vendor/three/build/three.module.js",
+    "three/addons/": "../vendor/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

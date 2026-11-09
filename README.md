@@ -3,6 +3,12 @@
 En hyllning till EverQuest-zonen Greater Faydark, byggd i Three.js.
 Du utforskar skogen som **Abac**, en male wood elf bard.
 
+## Norrath Atlas
+
+I mappen **`atlas/`** finns en interaktiv 3D-karta över alla Project 1999-zoner
+(Classic, Kunark, Velious) med riktig kartgeometri, zonlinjer och wiki-info.
+Starta med **`Starta Norrath Atlas.bat`** och se `atlas/README.md`.
+
 ## Starta
 
 Dubbelklicka på **`Starta Greater Faydark.bat`** — den startar en lokal server
