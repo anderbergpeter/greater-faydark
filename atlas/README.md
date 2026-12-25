@@ -35,7 +35,7 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | L, M, N, H, / | Namn, moln, norr upp, hjälp, sök |
 | Esc | Hela världen |
 
-`#gfaydark` i adressen öppnar en zon direkt. `?q=0`, `1` eller `2` väljer grafikkvalitet och `?t=18.5` klockslag.
+`#gfaydark` i adressen öppnar en zon direkt. `?q=0`, `1` eller `2` väljer grafikkvalitet och `?t=18.5` klockslag. Knappen **Ultrarealistiskt** (eller U, eller `?ultra`) slår på volymmoln, solstrålar, speglingar, mjukare skuggor och tätare gräs. Det kräver ett starkt grafikkort: på en laptop med två grafikkort måste webbläsaren få det starka i Windows Inställningar, Bildskärm, Grafik.
 
 ## Hur världen byggs (`tools/eq/`)
 
@@ -45,6 +45,7 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `classify.mjs` | Avgör vad varje textur är (gräs, väg, klippa, vatten, byggnad) och vilken växt varje objekt är |
 | `zones.mjs` | Rastrerar varje zons mark med spelets egna höjder och färger, 8 fot per ruta |
 | `layout.mjs` | Placerar zonerna: zonlinjer drar ihop, landmassor knuffar isär, havet hamnar på samma nivå |
+| `foot.mjs`, `hang.mjs` | Bygger upp mark under städerna, och listar det som ändå hänger i luften |
 | `compose.mjs` | Ett höjdfält för allt. Marken mellan zonerna är påhittad och eroderad |
 | `passes.mjs` | Gångar mellan zonerna: en framkomlig väg genom varje zongräns |
 | `tiles.mjs` | Terrängplattor i åtta nivåer, sjöar och alla träd |

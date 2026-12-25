@@ -1,7 +1,7 @@
 // Step 3: one height field for all of Norrath. Zones keep their own terrain; the land between them is
 // invented (mountains, coasts) and eroded so that it looks natural.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
+import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { footing, pad } from './foot.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
 export const S = 16; export const GX0 = -89088, GZ0 = -45056, GW = 11137, GH = 5633; // 16-unit grid (multiples of 1024 fit)
 const C = 64, CW = Math.ceil((GW - 1) * S / C) + 1, CH = Math.ceil((GH - 1) * S / C) + 1, Q = C / S;
 const t0 = Date.now(); const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
@@ -24,7 +24,7 @@ function bury(s, r, cov) { const { W, H } = r, roof = new Float32Array(W * H).fi
   for (const [i, y] of put) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; } return put; }
 
 export function prepZone(s) {
-  const r = v8.deserialize(fs.readFileSync(path.join(TMP, s + '.v8'))), l = L[s]; const { W, H } = r; const ocean = l.kind === 'ocean', n = W * H;
+  const l = L[s]; let r = v8.deserialize(fs.readFileSync(path.join(TMP, s + '.v8'))); if (l.city) r = pad(r); const { W, H } = r; const ocean = l.kind === 'ocean', n = W * H;
   const cov = new Uint8Array(n); // 1 land, 2 water
   for (let i = 0; i < n; i++) { const wet = r.wat[i] > -1e5 && r.wat[i] > r.g[i] - 0.5; if (r.h[i] > -1e5 && (r.face[i] === 1 || wet)) cov[i] = wet ? 2 : 1; else if (wet) cov[i] = 2; else if (l.city && r.face[i] === 1) cov[i] = 1; }
   if (l.sea !== null && !DRY.has(s)) { const st = []; for (let i = 0; i < n; i++) { const x = i % W; if (cov[i] === 2 && Math.abs(r.wat[i] + l.y) < 6) st.push(i); else if (cov[i] === 1 && (x < 3 || x > W - 4 || i < 3 * W || i >= n - 3 * W) && r.g[i] + l.y < -4) { cov[i] = 2; r.wat[i] = -l.y; st.push(i); } } while (st.length) { const q = st.pop(), x = q % W; for (const j of [x ? q - 1 : -1, x < W - 1 ? q + 1 : -1, q - W, q + W]) if (j >= 0 && j < n && cov[j] === 1 && r.g[j] + l.y < -3) { cov[j] = 2; r.wat[j] = -l.y; st.push(j); } } }
@@ -35,6 +35,8 @@ export function prepZone(s) {
   const din = chamfer((i) => { if (!cov[i]) return true; const x = i % W; return x === 0 || x === W - 1 || i < W || i >= n - W; }, W, H, CELL);
   const w = new Float32Array(n); for (let i = 0; i < n; i++) if (cov[i]) { const d = din[i]; w[i] = l.city ? 60 * ss(0, 90, d) + 1e-3 : (ocean ? (cov[i] === 1 ? 1 : 0.02) : 1) * (clamp(d / 1300, 0, 1) ** 2 * 4 + 1e-4); }
   for (const [i] of hill) w[i] = 60;
+  // solid ground under the walls and houses at the edge
+  const foot = footing(s, r, cov, !!l.city); for (const [i, y, k] of foot) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; w[i] = k; }
   // rim of the zone's main body (not its narrow passages): blended into the surrounding land with a ragged edge
   const rim = new Float32Array(n); if (!l.city && !ocean) { const bd = chamfer((i) => din[i] > 210, W, H, CELL); for (let i = 0; i < n; i++) if (cov[i] === 1 && bd[i] < 300 && din[i] < 330) { const x = (i % W) * CELL, y = (i / W | 0) * CELL; rim[i] = 1 - ss(24, 110 + 190 * clamp(0.5 + fbm(x / 420, y / 420, 3) * 1.4, 0, 1), din[i]); } }
   // camps and houses near the edge keep their own ground: the hills outside stop short of them

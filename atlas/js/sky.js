@@ -18,7 +18,7 @@ export function makeClouds() {
   const c = new THREE.Mesh(g, m); c.frustumCulled = false; c.renderOrder = 50; return c;
 }
 
-const WATER = /* glsl */`
+export const WATER = /* glsl */`
 uniform sampler2D tWave;
 vec3 waterN(vec2 p, float d, float amp){ vec2 t=vec2(uTime,uTime*.6); vec2 g=vec2(0.); float a0=1.-smoothstep(150.,900.,d),a1=1.-smoothstep(900.,6000.,d),a2=1.-smoothstep(6000.,40000.,d); g+=(texture2D(tWave,p/46.+t*.050).xy-.5)*.55*a0; g+=(texture2D(tWave,p.yx/170.-t*.021).xy-.5)*.60*a1; g+=(texture2D(tWave,p/790.+t*.0085).xy-.5)*.55*a2; g+=(texture2D(tWave,p.yx/4300.-t*.0026).xy-.5)*.34*(1.-smoothstep(25000.,70000.,d)); return normalize(vec3(-g.x*amp,1.,-g.y*amp)); }
 vec4 water(vec3 wp, float depth, float amp, vec3 deep, vec3 shal){ vec3 V=uCam-wp; float d=length(V); V/=d; vec3 n=waterN(wp.xz,d,amp); float nv=sat(dot(n,V)); float F=.02+.98*pow(1.-nv,5.); F=mix(F,min(F,.55),smoothstep(3000.,30000.,d)); vec3 R=reflect(-V,n); R.y=abs(R.y); vec3 rc=skyCol(R); float cs=cloudShade(wp)*shadowAt(wp,vec3(0.,1.,0.)); float L=dot(uSunC,vec3(.27))*max(uSun.y,.08)*cs+dot(uSkyC,vec3(.45)); vec3 body=mix(deep,shal,exp(-max(depth,0.)*.017))*L; vec3 h=normalize(V+uSun); float rough=mix(.0045,.05,smoothstep(100.,30000.,d)); float nh=sat(dot(n,h)); float D=rough/(3.14159*pow(nh*nh*(rough-1.)+1.,2.)); vec3 spec=uSunC*min(D,60.)*.045*cs*(.25+.75*F); vec3 c=mix(body,rc,F)+spec; float a=sat(F+.10+smoothstep(3.,56.,depth)*.92+spec.r*.5); return vec4(c,a); }

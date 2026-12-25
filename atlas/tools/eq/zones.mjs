@@ -22,6 +22,16 @@ function tunnel(z, meshes) {
     if (n) { n.pos = Float32Array.from(n.pos); n.tunnel = true; out.push(n); } }
   meshes.push(...out);
 }
+// The walled way from Lesser Faydark into Castle Mistmoore: each zone holds a copy of it that ends blind just past its zone line, equally wide
+// and with walls equally high. The blind ends are cut off and the two halves set end to end.
+export const CASTLE_AT = [-3488, 1600, 182]; // Mistmoore's place seen from Lesser Faydark
+const WAY = { lfaydark: { cut: (x0, x1, z0, z1) => (x0 >= -3420 && x1 <= -3324 && z0 >= 1030 && z1 <= 1154.5) || (z0 >= 1181 && x0 >= -3374 && x1 <= -3324), tex: 'mmwall.bmp', y: [0, 112], k: [.02, 1 / 112], walls: [[-3373, 1154, -3325, 1154, -3359, 1170], [-3345, 1182, -3325, 1182, -3335, 1170]] },
+  mistmoore: { cut: (x0, x1, z0, z1) => z1 <= -391.5 && x0 >= 60 && (x0 < 111 || z1 <= -419), tex: 'rockwall.bmp', y: [-182, -70], k: [.012, 1 / 85], walls: [[112, -392, 115, -422, 126, -405], [140, -420, 143, -422, 126, -405]], floor: ['grass.bmp', 112, 140, -422, -392] } };
+function way(z, meshes) { const W = WAY[z]; let host = null, land = null, n = 0; for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (!mt?.tex) continue; const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (!W.cut(Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z))) continue; if (mt.tex === W.tex) host = [m, m.pmat[t], v[0] / 3]; if (mt.tex === W.floor?.[0]) land = [m, m.pmat[t], v[0] / 3]; m.idx[t * 3 + 1] = m.idx[t * 3 + 2] = m.idx[t * 3]; n++; }
+  const add = ([m, mat, c], pts, uv, inside) => { const o = { ...m, pos: [], uv: uv.flat(), col: m.col ? pts.map(() => m.col[c]) : m.col, idx: [], pmat: [mat, mat] }; for (const [x, y, w] of pts) o.pos.push(-w, -x, y); const [a, b, d] = pts, u = b.map((e, k) => e - a[k]), w = d.map((e, k) => e - a[k]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], s = N.reduce((q, e, k) => q + e * (inside[k] - a[k]), 0); o.idx = s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]; o.pos = Float32Array.from(o.pos); meshes.push(o); };
+  const [y0, y1] = W.y; for (const [xa, za, xb, zb, xi, zi] of W.walls) { const l = Math.hypot(xb - xa, zb - za) * W.k[0], h = (y1 - y0) * W.k[1]; add(host, [[xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za]], [[0, 0], [l, 0], [l, h], [0, h]], [xi, (y0 + y1) / 2, zi]); }
+  if (W.floor) { const [, a, b, c, d] = W.floor; add(land, [[a, y0, c], [b, y0, c], [b, y0, d], [a, y0, d]], [[0, 0], [.65, 0], [.65, .7], [0, .7]], [(a + b) / 2, y0 + 10, (c + d) / 2]); } return n; }
+const JOIN = { 'lfaydark>mistmoore': [-3360, 1180, 0], 'mistmoore>lfaydark': [128, -420, -182] };
 const GATE = { unrest: [323, -107, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex) => inTunnel(x0, x1, z0, z1) || /^(tile|palette)/.test(tex) || (/^topground2/.test(tex) && !(x1 < -262 && z0 > 590)) , // and the earth banks of its mounds, which the smooth terrain replaces
   // both neighbours of Freeport carry a copy of its outer wall; Freeport has the real one
   nro: (x0, x1, z0, z1, tex) => /^freewal/.test(tex), ecommons: (x0, x1, z0, z1, tex) => /^freewal/.test(tex),
@@ -29,8 +39,8 @@ const GATE = { unrest: [323, -107, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex
   hateplane: (x0, x1, z0, z1, tex) => /^fpcling/.test(tex) };
 // zones where a cave runs through a mound: the ground on top stays
 const MOUND = new Set(['unrest']);
-export function zoneData(file) { const D = JSON.parse(fs.readFileSync(file)); for (const e of D.edges) { if (TURN.has(e.a) && e.ax != null) { e.ax = -e.ax; e.ay = -e.ay; } if (TURN.has(e.b) && e.bx != null) { e.bx = -e.bx; e.by = -e.by; }
-  for (const [k, x, y, z] of [['a', 'ax', 'ay', 'az'], ['b', 'bx', 'by', 'bz']]) if (GATE[e[k]] && e.kind === 'line') [e[x], e[y], e[z]] = GATE[e[k]]; } return D; }
+export function zoneData(file, joined = true) { const D = JSON.parse(fs.readFileSync(file)); for (const e of D.edges) { if (TURN.has(e.a) && e.ax != null) { e.ax = -e.ax; e.ay = -e.ay; } if (TURN.has(e.b) && e.bx != null) { e.bx = -e.bx; e.by = -e.by; }
+  for (const [k, x, y, z] of [['a', 'ax', 'ay', 'az'], ['b', 'bx', 'by', 'bz']]) if (GATE[e[k]] && e.kind === 'line') [e[x], e[y], e[z]] = GATE[e[k]]; if (joined) for (const [k, o, x, y, z] of [['a', 'b', 'ax', 'ay', 'az'], ['b', 'a', 'bx', 'by', 'bz']]) { const g = JOIN[e[k] + '>' + e[o]]; if (g) [e[x], e[y], e[z]] = g; } } return D; }
 // Cities name their walls after shops ("bnkxwl01"), so there the shape decides: a texture used only on upright faces is masonry.
 const TOWN = new Set('grobb halas qrg oggok qeynos qeynos2 freporte freportn freportw rivervale cazicthule felwithea felwitheb erudnext paineel crushbone mistmoore unrest cabeast cabwest citymist karnor kael'.split(' '));
 const NATURE = /rock|rk\d*$|mnt|mount|mtn|cliff|tree|palette|grass|grs|dirt|trunk|canal|agua|underwa|slime|snow/, WALLNAME = /[xn]w0?\d|[xn]wl|trm\d|trim|hedge|extwal|entryway|slabs$|cywleav/;
@@ -42,8 +52,11 @@ export function loadZone(z) {
   for (const m of meshes) for (const mt of m.mats) { const t = texInfo(mt.tex); mt.info = t; mt.cls = mt.method === 0 ? { k: K.SKIP } : classify(mt.tex, t?.c); }
   let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
   if (TOWN.has(z)) masonry(meshes);
+  // the towers of the City of Mist float in the game, each on its own clod of earth: that earth belongs to the tower, not to the land
+  if (z === 'citymist') for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (mt?.cls?.k !== K.GROUND || Math.min(...[0, 1, 2].map((q) => m.pos[m.idx[t * 3 + q] * 3 + 2])) < 200) continue; let k = m.mats.findIndex((q) => q?.clod === mt.tex); if (k < 0) k = m.mats.push({ ...mt, cls: { k: K.STRUCT }, clod: mt.tex }) - 1; m.pmat[t] = k; }
   if (TURN.has(z)) { for (const p of new Set(meshes.map((m) => m.pos))) for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; p[i + 1] = -p[i + 1]; } for (const i of inst) { i.x = -i.x; i.y = -i.y; i.rot[2] += 180; } }
   if (z === 'unrest' || z === 'cauldron') tunnel(z, meshes);
+  if (WAY[z]) way(z, meshes);
   if (TUNNEL[z]) for (const m of meshes) if (!m.tunnel) for (let t = 0; t < m.pmat.length; t++) { const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (TUNNEL[z](Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), m.mats[m.pmat[t]]?.tex || '')) for (let q = 1; q < 3; q++) m.idx[t * 3 + q] = m.idx[t * 3]; }
   return { a, meshes, inst, texInfo };
 }

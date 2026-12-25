@@ -27,7 +27,7 @@ void main(){
   // steep rock in the invented mountains takes the photographed stone colour, grass keeps the client's hue
   vec3 stone=vec3(.17,.155,.135)*(.7+.6*nB); alb=mix(alb,mix(base,stone,.55),rk*(1.-snow)); alb=mix(alb,vec3(.62,.67,.74),snow*.7); alb=mix(alb,tone*vec3(.8,.85,.6),fo*.25); alb=mix(alb,vec3(.040,.052,.017),fo*.5);
   alb*=rel*(.72+.38*nA+.22*nB)*(.92+.16*nC);
-  vec3 nn=N; { float s=fd*(.85-.45*snow); vec3 t=normalize(vec3(N.y,-N.x,0.)), b=cross(t,N); nn=normalize(N+(t*an.x+b*-an.y)*s); }
+  vec3 nn=N; { float s=fd*(.85-.45*snow)*(1.+.75*uUltra); vec3 t=normalize(vec3(N.y,-N.x,0.)), b=cross(t,N); nn=normalize(N+(t*an.x+b*-an.y)*s); }
   // shore: wet sand, foam lines, and water that swallows light with depth
   float y=vW.y; float foam=0.; if(y<14.&&uIndoor<.5){ float wet=1.-smoothstep(.5,7.+nB*4.,y); alb*=mix(1.,.52,wet); float wv=texture2D(uNoise,vW.xz/900.+uTime*.004).r; float ph=y*.42+uTime*.55+wv*9.; foam=smoothstep(.72,1.,sin(ph))*smoothstep(-9.,-1.5,y)*(1.-smoothstep(1.,3.2,y))*(.45+.8*texture2D(uNoise,vW.xz/38.+uTime*.01).g); foam+=smoothstep(1.3,.0,abs(y-.4-.8*sin(uTime*.5+wv*9.)))*.55*smoothstep(.35,.6,texture2D(uNoise,vW.xz/26.).b); foam*=1.-smoothstep(5000.,14000.,d)*.6; }
   float sh=shadowAt(vW,N)*cloudShade(vW); vec3 c;
