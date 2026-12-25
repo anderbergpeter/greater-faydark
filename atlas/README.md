@@ -55,6 +55,8 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `measure.mjs` | Mäter byggnader i ett rutnät: väggar, tak, golv och material |
 | `simplify.mjs` | Tar bort punkter som inte behövs på plana ytor |
 | `unrest.mjs` | Herrgården, häcklabyrinten och tunneln i Estate of Unrest |
+| `vault.mjs` | Banken i North Freeport och husen runt torget |
+| `paint.mjs` | Målar bankens egna bilder till `tex/bank.webp` (körs bara när de ändras) |
 | `open.mjs`, `opengeo.mjs` | Ritar den publika versionens byggnader och dungeons efter måtten |
 | `labels.mjs` | Platsnamn och zonutgångar |
 

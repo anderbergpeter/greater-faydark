@@ -93,10 +93,10 @@ export function parseWLD(b) {
     for (let k = 0; k < nc; k++, o += 4) if (k < nv) col[k] = u32(o);
     const idx = new Uint32Array(np * 3), solid = new Uint8Array(np);
     for (let k = 0; k < np; k++, o += 8) { solid[k] = u16(o) & 0x10 ? 0 : 1; idx[k * 3] = u16(o + 2); idx[k * 3 + 1] = u16(o + 4); idx[k * 3 + 2] = u16(o + 6); }
-    o += nvp * 4;
+    const bone = nvp ? new Uint16Array(nv) : null; for (let k = 0, v = 0; k < nvp; k++, o += 4) for (let c = u16(o); c > 0 && v < nv; c--) bone[v++] = u16(o + 2);
     const pmat = new Uint16Array(np); let q = 0;
     for (let k = 0; k < npt; k++, o += 4) { const c = u16(o), m = u16(o + 2); for (let z = 0; z < c && q < np; z++) pmat[q++] = m; }
-    return { name: f.name, center: [cx, cy, cz], pos, uv, col, idx, solid, pmat, mats: mats ? matList(mats) : [] };
+    return { bone, name: f.name, center: [cx, cy, cz], pos, uv, col, idx, solid, pmat, mats: mats ? matList(mats) : [] };
   };
 
   // actor definition 0x14 -> list of static meshes (skeletal ones are flattened with their rest pose)
@@ -131,6 +131,16 @@ export function parseWLD(b) {
     return out;
   };
 
+  // a person or creature standing in its rest pose: body and head hung on the bones they belong to
+  const figure = (name) => {
+    const s = frags.find((f) => f?.type === 0x10 && f.name.startsWith(name)); if (!s) return []; const flags = u32(s.o), n = u32(s.o + 4); let o = s.o + 12; if (flags & 1) o += 12; if (flags & 2) o += 4; const bones = [];
+    for (let k = 0; k < n; k++) { const track = ref(i32(o + 8)), c = u32(o + 16); o += 20; const kids = []; for (let z = 0; z < c; z++, o += 4) kids.push(i32(o)); bones.push({ track, kids }); }
+    const turn = ([x, y, z, w], [a, b, c]) => { const tx = 2 * (y * c - z * b), ty = 2 * (z * a - x * c), tz = 2 * (x * b - y * a); return [a + w * tx + y * tz - z * ty, b + w * ty + z * tx - x * tz, c + w * tz + x * ty - y * tx]; };
+    const mul = ([a, b, c, d], [e, f, g, h]) => [d * e + a * h + b * g - c * f, d * f - a * g + b * h + c * e, d * g + a * f - b * e + c * h, d * h - a * e - b * f - c * g], at = [];
+    const walk = (k, q, t) => { const d = bones[k].track?.type === 0x13 ? ref(i32(bones[k].track.o)) : null; if (d?.type === 0x12) { const e = d.o + 8, r = [i16(e + 2), i16(e + 4), i16(e + 6), i16(e)], l = Math.hypot(...r), sw = i16(e + 14) || 256, m = turn(q, [i16(e + 8) / sw, i16(e + 10) / sw, i16(e + 12) / sw]); t = t.map((v, i) => v + m[i]); if (l) q = mul(q, r.map((v) => v / l)); } at[k] = [q, t]; for (const c of bones[k].kids) walk(c, q, t); }; walk(0, [0, 0, 0, 1], [0, 0, 0]);
+    return frags.filter((f) => f?.type === 0x36 && (f.name === name + '_DMSPRITEDEF' || f.name === name + 'HE00_DMSPRITEDEF')).map((f) => { const m = mesh(f); for (let i = 0; i < m.pos.length / 3; i++) { const [q, t] = at[m.bone[i]], v = turn(q, [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]); for (let k = 0; k < 3; k++) m.pos[i * 3 + k] = v[k] + t[k]; } return m; });
+  };
+
   const meshes = () => frags.filter((f) => f?.type === 0x36).map(mesh);
   const actors = () => {
     const out = new Map();
@@ -151,5 +161,5 @@ export function parseWLD(b) {
   const regions = () => { // 0x29 region types (water, lava, zone lines)
     const c = new Map(); for (const f of frags) if (f) c.set(f.type, (c.get(f.type) || 0) + 1); return c;
   };
-  return { isNew, frags, meshes, actors, instances, regions, str, ref };
+  return { isNew, frags, meshes, figure, actors, instances, regions, str, ref };
 }

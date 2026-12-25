@@ -43,7 +43,7 @@ export function prepZone(s) {
   const w = new Float32Array(n); for (let i = 0; i < n; i++) if (cov[i]) { const d = din[i]; w[i] = l.city ? 60 * ss(0, 90, d) + 1e-3 : (ocean ? (cov[i] === 1 ? 1 : 0.02) : 1) * (clamp(d / 1300, 0, 1) ** 2 * 4 + 1e-4); }
   for (const [i] of hill) w[i] = 60;
   // solid ground under the walls and houses at the edge
-  const foot = footing(s, r, cov, !!l.city); for (const [i, y, k] of foot) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; w[i] = k; }
+  const foot = footing(s, r, cov, !!l.city); for (const [i, y, k] of foot) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; w[i] = k; if (l.city && r.sfl[i] < 1e5 && r.sfl[i] - y < 12 && r.cls[i] === 255) { r.cls[i] = G.DIRT; r.rgb[i * 3] = 118; r.rgb[i * 3 + 1] = 101; r.rgb[i * 3 + 2] = 68; } /* bare earth under a floor: nothing grows up through it */ }
   // rim of the zone's main body (not its narrow passages): blended into the surrounding land with a ragged edge
   const rim = new Float32Array(n); if (!l.city && !ocean) { const bd = chamfer((i) => din[i] > 210, W, H, CELL); for (let i = 0; i < n; i++) if (cov[i] === 1 && bd[i] < 300 && din[i] < 330) { const x = (i % W) * CELL, y = (i / W | 0) * CELL; rim[i] = 1 - ss(24, 110 + 190 * clamp(0.5 + fbm(x / 420, y / 420, 3) * 1.4, 0, 1), din[i]); } }
   // camps and houses near the edge keep their own ground: the hills outside stop short of them

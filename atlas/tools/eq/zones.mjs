@@ -54,6 +54,8 @@ export function loadZone(z) {
   const texInfo = (name) => { if (!name) return null; if (tex.has(name)) return tex.get(name); const im = decode(a.get(name)); let r = null; if (im) { if (/^ice\d/.test(name)) for (let i = 0; i < im.data.length; i += 4) if (im.data[i] > 200 && im.data[i + 1] < 40 && im.data[i + 2] > 200) { im.data[i] = 120; im.data[i + 1] = 158; im.data[i + 2] = 180; } let s = [0, 0, 0]; for (let i = 0; i < im.data.length; i += 4) for (let k = 0; k < 3; k++) s[k] += im.data[i + k]; const n = im.data.length / 4; r = { c: s.map((v) => v / n), im, small: resize(im, 32, 32).data }; } tex.set(name, r); return r; };
   for (const m of meshes) for (const mt of m.mats) { const t = texInfo(mt.tex); mt.info = t; mt.cls = mt.method === 0 ? { k: K.SKIP } : classify(mt.tex, t?.c); }
   let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') ); if (MOVE[z]) for (const i of inst) { const m = MOVE[z].find((q) => Math.hypot(-i.y - q[0], -i.x - q[1]) < 4 && /^dtow/.test(i.name)); if (m) { i.x -= m[2]; i.y -= m[3] || 0; } }
+  // Freeport's floors, roofs and wall tops ("vltflor1", "brownrf1", "freetop1") carry shop names too: only its earth, grass and water beds are land
+  if (/^freport/.test(z)) for (const m of meshes) for (const mt of m.mats) if (mt?.cls?.k === K.GROUND && !/^(dirt|grass|grs|aquaduc)/.test(mt.tex)) mt.cls = { k: K.STRUCT }; else if (/^aquad/.test(mt?.tex || '')) mt.cls = { k: K.GROUND, t: G.ROCK };
   if (TOWN.has(z)) masonry(meshes);
   // the towers of the City of Mist float in the game, each on its own clod of earth: that earth belongs to the tower, not to the land
   if (z === 'citymist') for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (mt?.cls?.k !== K.GROUND || Math.min(...[0, 1, 2].map((q) => m.pos[m.idx[t * 3 + q] * 3 + 2])) < 200) continue; let k = m.mats.findIndex((q) => q?.clod === mt.tex); if (k < 0) k = m.mats.push({ ...mt, cls: { k: K.STRUCT }, clod: mt.tex }) - 1; m.pmat[t] = k; }
@@ -98,7 +100,7 @@ export function raster(z) {
         if (c.k === K.WATER) { if (fall) { if (y > fl[o]) fl[o] = y; } else if (y > wat[o]) wat[o] = y; continue; }
         if (y > top[o]) { top[o] = y; face[o] = up ? 1 : 2; }
         if (c.k === K.STRUCT) { if (up && y < sfl[o]) sfl[o] = y; continue; }
-        if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v -= Math.floor(v); const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; } } }
+        if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v = Math.ceil(v) - v; const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; } } }
       } } }
   // fill cut-outs under buildings, then keep the ground just below any street or floor close to it
   const F = pushpull(h, W, H, -1e5); const cap = new Float32Array(W * H).fill(1e6), mound = MOUND.has(z);

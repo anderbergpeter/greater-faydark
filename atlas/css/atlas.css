@@ -14,6 +14,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sun); outli
 .lb b { font-weight: 500; display: block; } .lb i { display: block; font: normal 12px var(--sans); color: #e2e0d4; margin-top: 1px; }
 .lb.hot { pointer-events: auto; cursor: pointer; } .lb.hot:hover { color: var(--sun); }
 .lb.cont b { font: 400 38px/1 var(--serif); letter-spacing: .06em; } .lb.zone b { font: 400 18px/1.15 var(--serif); } .lb.city b { font: 600 14.5px/1.15 var(--serif); color: #ffe9b8; }
+.lb.person b { font: 600 13px/1.1 var(--sans); color: #8fd0ff; }
 .lb.sea b { font: italic 400 19px/1 var(--serif); color: var(--sea); opacity: .85; }
 .lb.exit b::before, .lb.down b::before, .lb.boat b::before, .lb.portal b::before { font-family: var(--sans); margin-right: 5px; font-size: .85em; }
 .lb.exit b::before { content: '→'; } .lb.exit { color: #fff3cf; font-weight: 600; } .lb.down { color: var(--rust); font-weight: 600; } .lb.down b::before { content: '▼'; } .lb.boat { color: var(--sea); } .lb.boat b::before { content: '⛵'; } .lb.portal { color: var(--violet); font-weight: 600; } .lb.portal b::before { content: '✦'; }
