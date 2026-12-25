@@ -1,7 +1,7 @@
 // Step 3: one height field for all of Norrath. Zones keep their own terrain; the land between them is
 // invented (mountains, coasts) and eroded so that it looks natural.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
+import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
 export const S = 16; export const GX0 = -89088, GZ0 = -45056, GW = 11137, GH = 5633; // 16-unit grid (multiples of 1024 fit)
 const C = 64, CW = Math.ceil((GW - 1) * S / C) + 1, CH = Math.ceil((GH - 1) * S / C) + 1, Q = C / S;
 const t0 = Date.now(); const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
@@ -16,6 +16,13 @@ const chamfer = (seed, W, H, cell) => { const d = new Float32Array(W * H); for (
 // ---- zone preparation, also used by the tile step
 // zones with dry land lying below the water line: the green lowland between Freeport and the desert
 const DRY = new Set(['nro']);
+// cellars that reach outside the zone's own ground: lay a hill over them instead of leaving them in the air
+const BURY = new Set(['mistmoore']);
+function bury(s, r, cov) { const { W, H } = r, roof = new Float32Array(W * H).fill(-1e6); for (const m of loadZone(s).meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (!mt?.tex || mt.method === 0) continue; const [a, b, c] = [0, 1, 2].map((q) => { const i = m.idx[t * 3 + q] * 3; return [-m.pos[i + 1], m.pos[i + 2], -m.pos[i]]; }); const D = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(D) < 1) continue; const xs = [a[0], b[0], c[0]], zs = [a[2], b[2], c[2]];
+    for (let z = Math.max(0, Math.ceil((Math.min(...zs) - r.z0) / CELL)); z <= Math.min(H - 1, (Math.max(...zs) - r.z0) / CELL); z++) for (let x = Math.max(0, Math.ceil((Math.min(...xs) - r.x0) / CELL)); x <= Math.min(W - 1, (Math.max(...xs) - r.x0) / CELL); x++) { const X = r.x0 + x * CELL, Z = r.z0 + z * CELL, u = ((X - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (Z - a[2])) / D, v = ((b[0] - a[0]) * (Z - a[2]) - (X - a[0]) * (b[2] - a[2])) / D; if (u < -.01 || v < -.01 || u + v > 1.01) continue; const i = z * W + x; roof[i] = Math.max(roof[i], a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])); } }
+  const R = 3, put = []; for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (cov[i]) continue; let y = -1e6; for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { const X = x + k, Z = z + j; if (X < 0 || Z < 0 || X >= W || Z >= H || cov[Z * W + X]) continue; y = Math.max(y, roof[Z * W + X]); } if (y > -1e5) put.push([i, y + 8]); }
+  for (const [i, y] of put) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; } return put; }
+
 export function prepZone(s) {
   const r = v8.deserialize(fs.readFileSync(path.join(TMP, s + '.v8'))), l = L[s]; const { W, H } = r; const ocean = l.kind === 'ocean', n = W * H;
   const cov = new Uint8Array(n); // 1 land, 2 water
@@ -24,8 +31,10 @@ export function prepZone(s) {
   if (!ocean) { // keep the main body, drop detached scraps
     const lab = new Int32Array(n), size = [0]; const st = new Int32Array(n); for (let i = 0; i < n; i++) { if (!cov[i] || lab[i]) continue; const id = size.length; let c = 0, p = 0; st[p++] = i; lab[i] = id; while (p) { const q = st[--p]; c++; const x = q % W; if (x && cov[q - 1] && !lab[q - 1]) { lab[q - 1] = id; st[p++] = q - 1; } if (x < W - 1 && cov[q + 1] && !lab[q + 1]) { lab[q + 1] = id; st[p++] = q + 1; } if (q >= W && cov[q - W] && !lab[q - W]) { lab[q - W] = id; st[p++] = q - W; } if (q < n - W && cov[q + W] && !lab[q + W]) { lab[q + W] = id; st[p++] = q + W; } } size.push(c); }
     const mx = Math.max(...size); for (let i = 0; i < n; i++) if (cov[i] && size[lab[i]] < mx * 0.04) cov[i] = 0; }
+  const hill = BURY.has(s) ? bury(s, r, cov) : [];
   const din = chamfer((i) => { if (!cov[i]) return true; const x = i % W; return x === 0 || x === W - 1 || i < W || i >= n - W; }, W, H, CELL);
   const w = new Float32Array(n); for (let i = 0; i < n; i++) if (cov[i]) { const d = din[i]; w[i] = l.city ? 60 * ss(0, 90, d) + 1e-3 : (ocean ? (cov[i] === 1 ? 1 : 0.02) : 1) * (clamp(d / 1300, 0, 1) ** 2 * 4 + 1e-4); }
+  for (const [i] of hill) w[i] = 60;
   // rim of the zone's main body (not its narrow passages): blended into the surrounding land with a ragged edge
   const rim = new Float32Array(n); if (!l.city && !ocean) { const bd = chamfer((i) => din[i] > 210, W, H, CELL); for (let i = 0; i < n; i++) if (cov[i] === 1 && bd[i] < 300 && din[i] < 330) { const x = (i % W) * CELL, y = (i / W | 0) * CELL; rim[i] = 1 - ss(24, 110 + 190 * clamp(0.5 + fbm(x / 420, y / 420, 3) * 1.4, 0, 1), din[i]); } }
   // camps and houses near the edge keep their own ground: the hills outside stop short of them
@@ -35,6 +44,8 @@ export function prepZone(s) {
   return { s, r, l, cov, w, g, rim, W, H, X0: r.x0 + l.off[0], Z0: r.z0 + l.off[1], dy: l.y };
 }
 // land that dips below the sea in the client (dune hollows, city moats) is eased up to just above it
+// is this spot at the outer border of the zone's own ground?
+export const rim = (pz, ox, oz, R = 3) => (x, z) => { const gx = Math.round((x + ox - pz.X0) / CELL), gz = Math.round((z + oz - pz.Z0) / CELL); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = gx + i, b = gz + j; if (a < 0 || b < 0 || a >= pz.W || b >= pz.H || !pz.cov[b * pz.W + a]) return true; } return false; };
 export const lift = (v) => v < 12 ? 12 * Math.exp((v - 12) / 45) : v;
 export const SURF = Object.keys(L).filter((s) => L[s].kind === 'surface' || L[s].kind === 'ocean');
 

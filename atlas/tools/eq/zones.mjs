@@ -8,9 +8,21 @@ export const CELL = 8;
 const ROOT = path.resolve(import.meta.dirname, '../..'); export const TMP = path.join(ROOT, 'world', '_tmp');
 
 // Zones whose compass disagrees with their neighbour's: turned half a circle so that they lie beyond their entrance, not on top of the zone you came from.
-export const TURN = new Set(['unrest']);
-// Unrest was entered through a zigzag tunnel that only hid the loading of the zone. Here the road leads straight to the gate.
-const GATE = { unrest: [0, 40, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex) => z1 <= 33 || (x0 >= 240 && z1 <= 201) || (/^topground2/.test(tex) && !(x1 < -262 && z0 > 590)) , // and the earth banks of its mounds, which the smooth terrain replaces
+export const TURN = new Set(['unrest', 'mistmoore', 'cazicthule']);
+// Unrest is entered through a square, zigzagging brick tunnel. Each zone holds one half and a copy of the other's; the real halves meet
+// at GATE (Unrest's own coordinates). Since Unrest is turned, its outer half is mirrored so that the way leads on to Cauldron instead of back.
+export const TUNNEL_AT = [304, 2144, 90]; // Unrest's place seen from Cauldron
+/** centre line of the tunnel from the yard of Unrest to the open ground in Cauldron, each half in its own zone's coordinates */
+export const TUNNEL_WAY = { unrest: [[0, 70], [0, 30], [0, -40], [100, -40], [200, -10], [270, -10], [270, -77], [323, -77], [323, -107]], cauldron: [[627, 2005], [697, 2005], [697, 1935], [704, 1900], [690, 1860], [690, 1828], [684, 1800], [680, 1768], [680, 1715]] };
+const inTunnel = (x0, x1, z0, z1) => z1 <= 33 || (x0 >= 240 && z1 <= 201);
+function tunnel(z, meshes) {
+  const out = []; for (const m of meshes) { const P = m.pos; let n = null; for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (!mt?.cls || mt.cls.k === K.SKIP) continue; const v = [0, 1, 2].map((q) => m.idx[t * 3 + q]), X = v.map((i) => -P[i * 3 + 1]), Z = v.map((i) => -P[i * 3]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); const kill = () => { m.idx[t * 3 + 1] = m.idx[t * 3 + 2] = m.idx[t * 3]; };
+      if (z === 'cauldron') { if (!/^(newbrick|xgrasdir|bricstran|dircstran)/.test(mt.tex) || x0 < 610 || x1 > 725 || z0 < 1760 || z1 > 2120) continue; if (z1 > 2038) { kill(); continue; } } else { if (!inTunnel(x0, x1, z0, z1) || !/^(newbrick|xgrasdir)/.test(mt.tex) || (x0 >= 259.5 ? z1 > 80.5 : x0 >= 240)) continue; }
+      const far = z === 'unrest' && x0 >= 259.5; n ||= { ...m, pos: [], uv: [], col: m.col ? [] : m.col, idx: [], pmat: [], mats: m.mats.map((q) => q?.cls ? { ...q, cls: { k: K.STRUCT } } : q) }; const b = n.pos.length / 3; for (const i of v) { let x = -P[i * 3 + 1], w = -P[i * 3]; if (far) { w = -20 - w - (w > 30 ? 7 : 0); if (x > 300) x -= 7; } n.pos.push(-w, -x, P[i * 3 + 2]); n.uv.push(m.uv[i * 2], m.uv[i * 2 + 1]); if (m.col) n.col.push(m.col[i]); } n.idx.push(...(far ? [b, b + 2, b + 1] : [b, b + 1, b + 2])); n.pmat.push(m.pmat[t]); kill(); }
+    if (n) { n.pos = Float32Array.from(n.pos); n.tunnel = true; out.push(n); } }
+  meshes.push(...out);
+}
+const GATE = { unrest: [323, -107, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex) => inTunnel(x0, x1, z0, z1) || /^(tile|palette)/.test(tex) || (/^topground2/.test(tex) && !(x1 < -262 && z0 > 590)) , // and the earth banks of its mounds, which the smooth terrain replaces
   // both neighbours of Freeport carry a copy of its outer wall; Freeport has the real one
   nro: (x0, x1, z0, z1, tex) => /^freewal/.test(tex), ecommons: (x0, x1, z0, z1, tex) => /^freewal/.test(tex),
   // one ceiling covers the whole city of the Plane of Hate
@@ -31,7 +43,8 @@ export function loadZone(z) {
   let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
   if (TOWN.has(z)) masonry(meshes);
   if (TURN.has(z)) { for (const p of new Set(meshes.map((m) => m.pos))) for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; p[i + 1] = -p[i + 1]; } for (const i of inst) { i.x = -i.x; i.y = -i.y; i.rot[2] += 180; } }
-  if (TUNNEL[z]) for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (TUNNEL[z](Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), m.mats[m.pmat[t]]?.tex || '')) for (let q = 1; q < 3; q++) m.idx[t * 3 + q] = m.idx[t * 3]; }
+  if (z === 'unrest' || z === 'cauldron') tunnel(z, meshes);
+  if (TUNNEL[z]) for (const m of meshes) if (!m.tunnel) for (let t = 0; t < m.pmat.length; t++) { const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (TUNNEL[z](Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), m.mats[m.pmat[t]]?.tex || '')) for (let q = 1; q < 3; q++) m.idx[t * 3 + q] = m.idx[t * 3]; }
   return { a, meshes, inst, texInfo };
 }
 
@@ -43,6 +56,9 @@ export function pushpull(src, W, H, lim) {
   return lv[0].d;
 }
 
+/** the two garden pools of Unrest are basins with a rim, drawn as buildings: the grass and the path between them stay dry */
+export const isPool = (z, x, y) => z === 'unrest' && Math.abs(x) <= 40 && y >= 228 && y <= 302;
+
 export function raster(z) {
   const { meshes, inst } = loadZone(z);
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -51,11 +67,11 @@ export function raster(z) {
   const h = new Float32Array(W * H).fill(-1e6), rgb = new Uint8Array(W * H * 3), cls = new Uint8Array(W * H).fill(255), wat = new Float32Array(W * H).fill(-1e6), top = new Float32Array(W * H).fill(-1e6), face = new Uint8Array(W * H), sfl = new Float32Array(W * H).fill(1e6);
   const water = [], fl = new Float32Array(W * H).fill(-1e6); // water triangles; height of sloping streams and falls, which keep the client's own surface
   for (const m of meshes) { const P = m.pos;
-    for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; const c = mt?.cls; if (!c || c.k === K.SKIP) continue;
+    for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; const c = mt?.cls; if (!c || c.k === K.SKIP || m.tunnel) continue;
       const i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2];
       const ax = -P[i0 * 3 + 1], az = -P[i0 * 3], ay = P[i0 * 3 + 2], bx = -P[i1 * 3 + 1], bz = -P[i1 * 3], by = P[i1 * 3 + 2], cx = -P[i2 * 3 + 1], cz = -P[i2 * 3], cy = P[i2 * 3 + 2];
       // orientation: client triangles are clockwise seen from their front
-      const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(den) < 1e-3) continue; const up = den > 0;
+      const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(den) < 1e-3) continue; const up = den > 0; if (c.k === K.WATER && isPool(z, ax, az)) continue;
       const fall = c.k === K.WATER && (/fall|trfl/.test(mt.tex) || Math.abs(den) < 0.75 * Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)));
       if (c.k === K.WATER && !fall) water.push(ax, ay, az, bx, by, bz, cx, cy, cz);
       const gx0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.floor((Math.max(az, bz, cz) - z0) / CELL));
@@ -70,14 +86,15 @@ export function raster(z) {
       } } }
   // fill cut-outs under buildings, then keep the ground just below any street or floor close to it
   const F = pushpull(h, W, H, -1e5); const cap = new Float32Array(W * H).fill(1e6), mound = MOUND.has(z);
-  for (const m of meshes) { const P = m.pos; for (let t = 0; t < m.pmat.length; t++) { if (m.mats[m.pmat[t]]?.cls?.k !== K.STRUCT) continue; const i0 = m.idx[t * 3] * 3, i1 = m.idx[t * 3 + 1] * 3, i2 = m.idx[t * 3 + 2] * 3; const ax = -P[i0 + 1], az = -P[i0], ay = P[i0 + 2], bx = -P[i1 + 1], bz = -P[i1], by = P[i1 + 2], cx = -P[i2 + 1], cz = -P[i2], cy = P[i2 + 2]; const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (den < 1e-3) continue;
+  for (const m of meshes) { const P = m.pos; if (m.tunnel) continue; for (let t = 0; t < m.pmat.length; t++) { if (m.mats[m.pmat[t]]?.cls?.k !== K.STRUCT) continue; const i0 = m.idx[t * 3] * 3, i1 = m.idx[t * 3 + 1] * 3, i2 = m.idx[t * 3 + 2] * 3; const ax = -P[i0 + 1], az = -P[i0], ay = P[i0 + 2], bx = -P[i1 + 1], bz = -P[i1], by = P[i1 + 2], cx = -P[i2 + 1], cz = -P[i2], cy = P[i2 + 2]; const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (den < 1e-3) continue;
     const nl = Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)); if (den / nl < 0.7) continue;
     const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.ceil((Math.max(az, bz, cz) - z0) / CELL));
-    for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) { const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -0.15 || l1 < -0.15 || l2 < -0.15) continue; const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx; if (mound && h[o] > -1e5 && h[o] >= top[o] - 1 && h[o] > y + 10) continue; if (Math.abs(y - F[o]) < 45 && y < cap[o]) cap[o] = y; } } }
+    for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) { const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -0.15 || l1 < -0.15 || l2 < -0.15) continue; const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx; if (mound && h[o] > -1e5 && h[o] >= top[o] - 1 && h[o] > y + 10) continue; if (z === 'unrest' && y < -3) continue; /* its cellar lies under the lawn */ if (Math.abs(y - F[o]) < 45 && y < cap[o]) cap[o] = y; } } }
   const g2 = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g2[i] = Math.min(F[i], cap[i] - 2.5);
   // open water whose bed is drawn as water too: the fill above must not bury it
   for (let i = 0; i < W * H; i++) if (h[i] < -1e5 && wat[i] > -1e5 && wat[i] > top[i] && g2[i] > wat[i] - 9) { const x = i % W, near = [x ? i - 1 : i, x < W - 1 ? i + 1 : i, Math.max(0, i - W), Math.min(W * H - 1, i + W)].some((j) => h[j] > -1e5); g2[i] = wat[i] - (near ? 5 : 11); }
   for (let i = 0; i < W * H; i++) if (h[i] < -1e5 && wat[i] < -1e5 && fl[i] > -1e5 && fl[i] > top[i]) { h[i] = g2[i] = Math.min(fl[i] - 3, Math.max(fl[i] - 10, g2[i])); face[i] = 1; cls[i] = G.ROCK; rgb[i * 3] = 104; rgb[i * 3 + 1] = 98; rgb[i * 3 + 2] = 84; }
+  if (z === 'unrest') for (let i = 0; i < W * H; i++) if (isPool(z, x0 + (i % W) * CELL, z0 + (i / W | 0) * CELL)) { h[i] = 0; g2[i] = -0.6; face[i] = 1; }
   let nG = 0, nUp = 0, nDn = 0; for (let i = 0; i < W * H; i++) { if (h[i] > -1e5) nG++; if (face[i] === 1) nUp++; else if (face[i] === 2) nDn++; }
   return { z, x0, z0, W, H, h, g: g2, rgb, cls, wat, top, face, sfl, water: new Float32Array(water), inst: inst.map((i) => ({ n: i.name, x: -i.y, y: i.z, z: -i.x, r: i.rot[2], rot: i.rot, s: i.scale })), stat: { ground: nG / (W * H), open: nUp / Math.max(1, nUp + nDn) } };
 }

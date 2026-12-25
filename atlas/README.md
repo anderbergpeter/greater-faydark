@@ -16,8 +16,9 @@ git och ska inte publiceras eller delas.
 ## Den publika versionen (`atlas/open/`)
 
 Saknas `atlas/world/`, som på GitHub Pages, visas i stället `atlas/open/`. Den innehåller inga modeller eller
-texturer ur spelet: hus, murar, broar, dungeons och plan är ombyggda med egna byggdelar och CC0-texturer, och
-markfärgerna är egna. Terrängens form och trädens platser är däremot uppmätta i spelet.
+texturer ur spelet: hus, murar, broar, dungeons och plan är nybyggda med egna ytor och CC0-texturer, och
+markfärgerna är egna. Formerna är uppmätta i spelet: terrängen, trädens platser och varje byggnads väggar, tak,
+höjder och material. Unrest är modellerat för hand efter samma mått. Små föremål är förenklade eller utelämnade.
 Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node atlas/tools/eq/build.mjs --open`.
 
 ## Styrning
@@ -50,13 +51,16 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `structs.mjs`, `webp.mjs` | Städer, byggnader, dungeons och plan |
 | `seat.mjs` | Ställer byggnader och föremål på den färdiga marken |
 | `clear.mjs` | Tar bort träd som växer genom byggnader |
-| `open.mjs`, `opengeo.mjs` | Den publika versionens egna hus och dungeons |
+| `measure.mjs` | Mäter byggnader i ett rutnät: väggar, tak, golv och material |
+| `simplify.mjs` | Tar bort punkter som inte behövs på plana ytor |
+| `unrest.mjs` | Herrgården, häcklabyrinten och tunneln i Estate of Unrest |
+| `open.mjs`, `opengeo.mjs` | Ritar den publika versionens byggnader och dungeons efter måtten |
 | `labels.mjs` | Platsnamn och zonutgångar |
 
 **Exakt från spelet:** terräng, vägar, vatten, byggnader, dungeons och var varje träd står.
 **Utbytt:** träden, gräset och markens ytstruktur är moderna.
 **Påhittat:** landet mellan zonerna och avstånden mellan kontinenterna. Städer och zoner utan träd i spelet får inga påhittade träd.
-**Ändrat:** Unrest är vänt ett halvt varv så att det ligger bortom sin ingång, och dess laddningstunnel är borttagen. North Ro, Oasis och South Ro ligger i rak linje längs samma strand. Highpass Hold håller isär Kithicor och East Karana i stället för att ligga under dem, och Paineel ligger i nivå med Toxxulia.
+**Ändrat:** Unrest, Mistmoore och Cazic-Thule är vända ett halvt varv så att de ligger bortom sina ingångar. Mistmoores yttermurar når ner till marken och kryptan ligger under en kulle, eftersom spelet lämnar dem svävande på utsidan. North Ro, Oasis och South Ro ligger i rak linje längs samma strand. Highpass Hold håller isär Kithicor och East Karana i stället för att ligga under dem, och Paineel ligger i nivå med Toxxulia.
 
 ## Källor
 

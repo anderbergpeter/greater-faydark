@@ -1,7 +1,7 @@
 // Step 2: place all zones in one world. Zone lines pull matching points together, footprints push apart.
 // Heights are solved the same way, with coastal zones pinned so that their sea lies at y = 0.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, TURN, zoneData } from './zones.mjs';
+import { TMP, CELL, TURN, TUNNEL_AT, zoneData } from './zones.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'); const D = zoneData(path.join(ROOT, 'data/zones.json'));
 const OPEN = new Set('grobb halas qrg oggok qeynos qeynos2 freporte freportn freportw rivervale cazicthule felwithea felwitheb erudnext paineel crushbone mistmoore unrest cabeast cabwest citymist karnor kael highpass'.split(' '));
 const Z = {}; const U = 128;
@@ -79,4 +79,5 @@ console.log('unplaced', Object.keys(Z).filter((s) => !placed.has(s)));
 const gap = Es.map((e) => [Math.hypot(Z[e.a].off[0] + e.ax - Z[e.b].off[0] - e.bx, Z[e.a].off[1] + e.ay - Z[e.b].off[1] - e.by) | 0, e.a, e.b, Math.round(Z[e.a].y + e.az - Z[e.b].y - e.bz)]).sort((a, b) => b[0] - a[0]); console.log('largest gaps', gap.filter((_, i) => i % 2 === 0).slice(0, 14).map((g) => g.join(' ')).join(' | '));
 { const all = lv; let b = [1e9, 1e9, -1e9, -1e9]; for (const z of all) { b = [Math.min(b[0], z.off[0] + z.r.x0), Math.min(b[1], z.off[1] + z.r.z0), Math.max(b[2], z.off[0] + z.r.x0 + z.r.W * CELL), Math.max(b[3], z.off[1] + z.r.z0 + z.r.H * CELL)]; } for (const z of Object.values(Z)) { z.off[0] -= (b[0] + b[2]) / 2; z.off[1] -= (b[1] + b[3]) / 2; } console.log('world extent', b.map((v) => v | 0)); }
 const out = {}; for (const z of Object.values(Z)) out[z.s] = { off: z.off.map((v) => Math.round(v / 16) * 16), y: Math.round(z.y * 10) / 10, kind: z.kind, city: z.city, sea: z.sea, parent: z.parent || null, turn: TURN.has(z.s) || undefined };
+{ const c = out.cauldron, u = out.unrest; u.off = [c.off[0] + TUNNEL_AT[0], c.off[1] + TUNNEL_AT[1]]; u.y = Math.round((c.y + TUNNEL_AT[2]) * 10) / 10; } // the two halves of the tunnel fit exactly
 fs.writeFileSync(path.join(TMP, 'layout.json'), JSON.stringify(out)); const simple = {}; for (const s in out) simple[s] = out[s].off; fs.writeFileSync(path.join(TMP, 'off.json'), JSON.stringify(simple));
