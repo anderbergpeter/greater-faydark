@@ -13,13 +13,14 @@ export function classify(name, c) {
   if (LAVA.test(n) || (c && c[0] > 190 && c[1] < 70 && c[2] < 40)) return { k: K.LAVA };
   if (WATER.test(n)) return { k: K.WATER };
   const nat = NATURAL_FLOOR.test(n);
+  if (/^(sand)?canwall|^bhwall|^rockywal|^slcavwall/.test(n)) return { k: K.GROUND, t: G.ROCK }; // canyon and cave rock, whatever its name says
   if (!nat && STRUCT.test(n)) return { k: K.STRUCT };
   const [r, g, b] = c || [80, 80, 50]; const lum = (r + g + b) / 3; const mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0;
   let t = null;
   if (/snow|ice|icy|frost|glac|sgd$|^st\d+$|^drds|slcliff/.test(n) || (lum > 120 && b >= r)) t = lum > 95 ? G.SNOW : G.ROCK;
   else if (/ash|lvash|burn|lvrk|slava/.test(n) && !/grass|gs\d/.test(n)) t = G.ASH;
   else if (/rock|cliff|mtn|mnt|stone|crag|basalt|coral|cave|boulder|rkmt|frnmt|rrock|canwall|drd?g\d|dredg?\d|^st\d/.test(n) && !/grass/.test(n)) t = G.ROCK;
-  else if (/sand|dune|desert|beach|^sg\d|shore/.test(n)) t = G.SAND;
+  else if (/sand|dune|desert|beach|^sg\d|shore|^seafloor/.test(n)) t = G.SAND;
   else if (/jung|forest|mulch|leaf|leaves|fore/.test(n)) t = G.FOREST;
   else if (/mud|swamp|swg|marsh|slm|bog/.test(n)) t = G.MUD;
   else if (/dirt|path|road|trail|soil|hayplow|drt|pth/.test(n)) t = (g > r * 1.02) ? G.GRASS : G.DIRT;
@@ -38,6 +39,10 @@ export function classifyObj(n) { const t = n.replace(/\.(bmp|dds|tga)$/i, ''); i
 // species: which modern plant replaces the client's low-poly one
 export function plant(n) {
   if (/^(nekpine|wardpine|treepine|rpine|bpine|gpine|dpine|rgpine|halpine|pine|cedar|dcedar|fir|spruce|evergr)/.test(n)) return 'fir';
+  if (/^(rcedar|holepine|redwood$|trunk[2-5]$)/.test(n)) return 'fir';
+  if (/^(paintree|purptree)/.test(n)) return 'oak';
+  if (/^trunk[69]$/.test(n)) return 'jungle';
+  if (/^fedead/.test(n)) return 'dead';
   if (/^(ictreepine|icepine|snowpine)/.test(n)) return 'snowfir';
   if (/^(icetree|ictree)/.test(n)) return 'dead';
   if (/^(dedpine|dedtree|deadtree|deadt|kstump$|trunk\d*burn|bwtree|sktree|evtree)/.test(n)) return 'dead';

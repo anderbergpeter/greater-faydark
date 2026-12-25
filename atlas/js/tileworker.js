@@ -1,5 +1,6 @@
 // Unpacks terrain tiles off the main thread: heights, morph targets, normals with ambient occlusion, colour and material maps.
 const N = 128, T = 256;
+{ const F = self.fetch.bind(self); self.fetch = async (u, o) => { for (let k = 0; ; k++) try { return await F(u, o); } catch (e) { if (k > 3) throw e; await new Promise((r) => setTimeout(r, 250 * 2 ** k)); } }; }
 onmessage = async (e) => {
   const { id, url, span, hmin, hstep, fine } = e.data;
   try {

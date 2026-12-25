@@ -13,6 +13,13 @@ grässtråna, gå ner i dungeons våning för våning och kliv genom portalerna 
 `atlas/world/` innehåller modeller och texturer ur spelklienten. De tillhör Daybreak, ligger därför utanför
 git och ska inte publiceras eller delas.
 
+## Den publika versionen (`atlas/open/`)
+
+Saknas `atlas/world/`, som på GitHub Pages, visas i stället `atlas/open/`. Den innehåller inga modeller eller
+texturer ur spelet: hus, murar, broar, dungeons och plan är ombyggda med egna byggdelar och CC0-texturer, och
+markfärgerna är egna. Terrängens form och trädens platser är däremot uppmätta i spelet.
+Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node atlas/tools/eq/build.mjs --open`.
+
 ## Styrning
 
 | Inmatning | Funktion |
@@ -21,8 +28,9 @@ git och ska inte publiceras eller delas.
 | Dra / högerdra | Flytta / vrid och luta |
 | Klick, dubbelklick | Zoninfo, zooma in |
 | W A S D, Q E | Flytta och vrid |
-| F | Flyg fritt |
+| F | Flyg fritt: mus och WASD, E eller mellanslag uppåt, Q neråt, Shift ger fart |
 | Pil ner / upp | Gå ner i närmaste dungeon, byt våning |
+| T, reglaget Träd | Träd av och på, eller hur många som visas |
 | L, M, N, H, / | Namn, moln, norr upp, hjälp, sök |
 | Esc | Hela världen |
 
@@ -37,13 +45,18 @@ git och ska inte publiceras eller delas.
 | `zones.mjs` | Rastrerar varje zons mark med spelets egna höjder och färger, 8 fot per ruta |
 | `layout.mjs` | Placerar zonerna: zonlinjer drar ihop, landmassor knuffar isär, havet hamnar på samma nivå |
 | `compose.mjs` | Ett höjdfält för allt. Marken mellan zonerna är påhittad och eroderad |
+| `passes.mjs` | Gångar mellan zonerna: en framkomlig väg genom varje zongräns |
 | `tiles.mjs` | Terrängplattor i åtta nivåer, sjöar och alla träd |
 | `structs.mjs`, `webp.mjs` | Städer, byggnader, dungeons och plan |
+| `seat.mjs` | Ställer byggnader och föremål på den färdiga marken |
+| `clear.mjs` | Tar bort träd som växer genom byggnader |
+| `open.mjs`, `opengeo.mjs` | Den publika versionens egna hus och dungeons |
 | `labels.mjs` | Platsnamn och zonutgångar |
 
 **Exakt från spelet:** terräng, vägar, vatten, byggnader, dungeons och var varje träd står.
 **Utbytt:** träden, gräset och markens ytstruktur är moderna.
-**Påhittat:** landet mellan zonerna och avstånden mellan kontinenterna.
+**Påhittat:** landet mellan zonerna och avstånden mellan kontinenterna. Städer och zoner utan träd i spelet får inga påhittade träd.
+**Ändrat:** Unrest är vänt ett halvt varv så att det ligger bortom sin ingång, och dess laddningstunnel är borttagen. North Ro, Oasis och South Ro ligger i rak linje längs samma strand. Highpass Hold håller isär Kithicor och East Karana i stället för att ligga under dem, och Paineel ligger i nivå med Toxxulia.
 
 ## Källor
 
@@ -51,4 +64,6 @@ git och ska inte publiceras eller delas.
 - Zonlinjer: EQEmu/PEQ via [solenum/Everparser](https://github.com/solenum/Everparser).
 - Platsnamn: Brewalls kartor via [devin-hart/nox-maps](https://github.com/devin-hart/nox-maps).
 - Zoninfo: [wiki.project1999.com](https://wiki.project1999.com).
-- Mark, bark och löv i `tex/`: [Poly Haven](https://polyhaven.com), CC0.
+- Mark, bark, löv och byggmaterial i `tex/`: [Poly Haven](https://polyhaven.com) och [ambientCG](https://ambientcg.com), CC0.
+
+Inofficiellt fanprojekt utan koppling till Daybreak Game Company. EverQuest är Daybreaks varumärke.

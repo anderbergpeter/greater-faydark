@@ -7,12 +7,31 @@ export const EQ = process.env.EQ_DIR || 'C:/Program Files (x86)/Sony/EverQuest/'
 export const CELL = 8;
 const ROOT = path.resolve(import.meta.dirname, '../..'); export const TMP = path.join(ROOT, 'world', '_tmp');
 
+// Zones whose compass disagrees with their neighbour's: turned half a circle so that they lie beyond their entrance, not on top of the zone you came from.
+export const TURN = new Set(['unrest']);
+// Unrest was entered through a zigzag tunnel that only hid the loading of the zone. Here the road leads straight to the gate.
+const GATE = { unrest: [0, 40, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex) => z1 <= 33 || (x0 >= 240 && z1 <= 201) || (/^topground2/.test(tex) && !(x1 < -262 && z0 > 590)) , // and the earth banks of its mounds, which the smooth terrain replaces
+  // both neighbours of Freeport carry a copy of its outer wall; Freeport has the real one
+  nro: (x0, x1, z0, z1, tex) => /^freewal/.test(tex), ecommons: (x0, x1, z0, z1, tex) => /^freewal/.test(tex),
+  // one ceiling covers the whole city of the Plane of Hate
+  hateplane: (x0, x1, z0, z1, tex) => /^fpcling/.test(tex) };
+// zones where a cave runs through a mound: the ground on top stays
+const MOUND = new Set(['unrest']);
+export function zoneData(file) { const D = JSON.parse(fs.readFileSync(file)); for (const e of D.edges) { if (TURN.has(e.a) && e.ax != null) { e.ax = -e.ax; e.ay = -e.ay; } if (TURN.has(e.b) && e.bx != null) { e.bx = -e.bx; e.by = -e.by; }
+  for (const [k, x, y, z] of [['a', 'ax', 'ay', 'az'], ['b', 'bx', 'by', 'bz']]) if (GATE[e[k]] && e.kind === 'line') [e[x], e[y], e[z]] = GATE[e[k]]; } return D; }
+// Cities name their walls after shops ("bnkxwl01"), so there the shape decides: a texture used only on upright faces is masonry.
+const TOWN = new Set('grobb halas qrg oggok qeynos qeynos2 freporte freportn freportw rivervale cazicthule felwithea felwitheb erudnext paineel crushbone mistmoore unrest cabeast cabwest citymist karnor kael'.split(' '));
+const NATURE = /rock|rk\d*$|mnt|mount|mtn|cliff|tree|palette|grass|grs|dirt|trunk|canal|agua|underwa|slime|snow/, WALLNAME = /[xn]w0?\d|[xn]wl|trm\d|trim|hedge|extwal|entryway|slabs$|cywleav/;
+function masonry(meshes) { const q = {}; for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (mt?.cls?.k !== K.GROUND) continue; const P = m.pos, [a, b, c] = [0, 1, 2].map((i) => m.idx[t * 3 + i] * 3); const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], w = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]; const x = u[1] * w[2] - u[2] * w[1], y = u[2] * w[0] - u[0] * w[2], z = u[0] * w[1] - u[1] * w[0], A = Math.hypot(x, y, z); if (!A) continue; const e = q[mt.tex] ||= [0, 0]; e[0] += A; if (Math.abs(z) / A < 0.12) e[1] += A; } const set = new Set(); for (const n in q) { const s = n.replace(/\.\w+$/, ''); if (WALLNAME.test(s) || (q[n][1] / q[n][0] > 0.85 && !NATURE.test(s))) set.add(n); } for (const m of meshes) for (const mt of m.mats) if (mt?.cls?.k === K.GROUND && set.has(mt.tex)) mt.cls = { k: K.STRUCT }; }
 export function loadZone(z) {
   const a = openS3D(EQ + z + '.s3d'); const w = parseWLD(a.get(z + '.wld'));
   const meshes = w.meshes(); const tex = new Map();
   const texInfo = (name) => { if (!name) return null; if (tex.has(name)) return tex.get(name); const im = decode(a.get(name)); let r = null; if (im) { if (/^ice\d/.test(name)) for (let i = 0; i < im.data.length; i += 4) if (im.data[i] > 200 && im.data[i + 1] < 40 && im.data[i + 2] > 200) { im.data[i] = 120; im.data[i + 1] = 158; im.data[i + 2] = 180; } let s = [0, 0, 0]; for (let i = 0; i < im.data.length; i += 4) for (let k = 0; k < 3; k++) s[k] += im.data[i + k]; const n = im.data.length / 4; r = { c: s.map((v) => v / n), im, small: resize(im, 32, 32).data }; } tex.set(name, r); return r; };
   for (const m of meshes) for (const mt of m.mats) { const t = texInfo(mt.tex); mt.info = t; mt.cls = mt.method === 0 ? { k: K.SKIP } : classify(mt.tex, t?.c); }
   let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
+  if (TOWN.has(z)) masonry(meshes);
+  if (TURN.has(z)) { for (const p of new Set(meshes.map((m) => m.pos))) for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; p[i + 1] = -p[i + 1]; } for (const i of inst) { i.x = -i.x; i.y = -i.y; i.rot[2] += 180; } }
+  if (TUNNEL[z]) for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (TUNNEL[z](Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), m.mats[m.pmat[t]]?.tex || '')) for (let q = 1; q < 3; q++) m.idx[t * 3 + q] = m.idx[t * 3]; }
   return { a, meshes, inst, texInfo };
 }
 
@@ -30,31 +49,35 @@ export function raster(z) {
   for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const c = m.mats[m.pmat[t]]?.cls?.k; if (!c || c === K.WATER) continue; for (let q = 0; q < 3; q++) { const i = m.idx[t * 3 + q] * 3, X = -m.pos[i + 1], Z = -m.pos[i]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; } }
   x0 = Math.floor(x0 / CELL) * CELL; z0 = Math.floor(z0 / CELL) * CELL; const W = Math.ceil((x1 - x0) / CELL) + 1, H = Math.ceil((z1 - z0) / CELL) + 1;
   const h = new Float32Array(W * H).fill(-1e6), rgb = new Uint8Array(W * H * 3), cls = new Uint8Array(W * H).fill(255), wat = new Float32Array(W * H).fill(-1e6), top = new Float32Array(W * H).fill(-1e6), face = new Uint8Array(W * H), sfl = new Float32Array(W * H).fill(1e6);
-  const water = []; // water triangles
+  const water = [], fl = new Float32Array(W * H).fill(-1e6); // water triangles; height of sloping streams and falls, which keep the client's own surface
   for (const m of meshes) { const P = m.pos;
     for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; const c = mt?.cls; if (!c || c.k === K.SKIP) continue;
       const i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2];
       const ax = -P[i0 * 3 + 1], az = -P[i0 * 3], ay = P[i0 * 3 + 2], bx = -P[i1 * 3 + 1], bz = -P[i1 * 3], by = P[i1 * 3 + 2], cx = -P[i2 * 3 + 1], cz = -P[i2 * 3], cy = P[i2 * 3 + 2];
       // orientation: client triangles are clockwise seen from their front
       const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(den) < 1e-3) continue; const up = den > 0;
-      if (c.k === K.WATER) water.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      const fall = c.k === K.WATER && (/fall|trfl/.test(mt.tex) || Math.abs(den) < 0.75 * Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)));
+      if (c.k === K.WATER && !fall) water.push(ax, ay, az, bx, by, bz, cx, cy, cz);
       const gx0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.floor((Math.max(az, bz, cz) - z0) / CELL));
       const sm = mt.info?.small, U = m.uv, v3 = Math.abs(ay - by) + Math.abs(ay - cy);
       for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
         const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
         const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx;
-        if (c.k === K.WATER) { if (y > wat[o]) wat[o] = y; continue; }
+        if (c.k === K.WATER) { if (fall) { if (y > fl[o]) fl[o] = y; } else if (y > wat[o]) wat[o] = y; continue; }
         if (y > top[o]) { top[o] = y; face[o] = up ? 1 : 2; }
         if (c.k === K.STRUCT) { if (up && y < sfl[o]) sfl[o] = y; continue; }
         if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v -= Math.floor(v); const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; } } }
       } } }
   // fill cut-outs under buildings, then keep the ground just below any street or floor close to it
-  const F = pushpull(h, W, H, -1e5); const cap = new Float32Array(W * H).fill(1e6);
+  const F = pushpull(h, W, H, -1e5); const cap = new Float32Array(W * H).fill(1e6), mound = MOUND.has(z);
   for (const m of meshes) { const P = m.pos; for (let t = 0; t < m.pmat.length; t++) { if (m.mats[m.pmat[t]]?.cls?.k !== K.STRUCT) continue; const i0 = m.idx[t * 3] * 3, i1 = m.idx[t * 3 + 1] * 3, i2 = m.idx[t * 3 + 2] * 3; const ax = -P[i0 + 1], az = -P[i0], ay = P[i0 + 2], bx = -P[i1 + 1], bz = -P[i1], by = P[i1 + 2], cx = -P[i2 + 1], cz = -P[i2], cy = P[i2 + 2]; const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (den < 1e-3) continue;
     const nl = Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)); if (den / nl < 0.7) continue;
     const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.ceil((Math.max(az, bz, cz) - z0) / CELL));
-    for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) { const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -0.15 || l1 < -0.15 || l2 < -0.15) continue; const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx; if (Math.abs(y - F[o]) < 45 && y < cap[o]) cap[o] = y; } } }
+    for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) { const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -0.15 || l1 < -0.15 || l2 < -0.15) continue; const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx; if (mound && h[o] > -1e5 && h[o] >= top[o] - 1 && h[o] > y + 10) continue; if (Math.abs(y - F[o]) < 45 && y < cap[o]) cap[o] = y; } } }
   const g2 = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g2[i] = Math.min(F[i], cap[i] - 2.5);
+  // open water whose bed is drawn as water too: the fill above must not bury it
+  for (let i = 0; i < W * H; i++) if (h[i] < -1e5 && wat[i] > -1e5 && wat[i] > top[i] && g2[i] > wat[i] - 9) { const x = i % W, near = [x ? i - 1 : i, x < W - 1 ? i + 1 : i, Math.max(0, i - W), Math.min(W * H - 1, i + W)].some((j) => h[j] > -1e5); g2[i] = wat[i] - (near ? 5 : 11); }
+  for (let i = 0; i < W * H; i++) if (h[i] < -1e5 && wat[i] < -1e5 && fl[i] > -1e5 && fl[i] > top[i]) { h[i] = g2[i] = Math.min(fl[i] - 3, Math.max(fl[i] - 10, g2[i])); face[i] = 1; cls[i] = G.ROCK; rgb[i * 3] = 104; rgb[i * 3 + 1] = 98; rgb[i * 3 + 2] = 84; }
   let nG = 0, nUp = 0, nDn = 0; for (let i = 0; i < W * H; i++) { if (h[i] > -1e5) nG++; if (face[i] === 1) nUp++; else if (face[i] === 2) nDn++; }
   return { z, x0, z0, W, H, h, g: g2, rgb, cls, wat, top, face, sfl, water: new Float32Array(water), inst: inst.map((i) => ({ n: i.name, x: -i.y, y: i.z, z: -i.x, r: i.rot[2], rot: i.rot, s: i.scale })), stat: { ground: nG / (W * H), open: nUp / Math.max(1, nUp + nDn) } };
 }

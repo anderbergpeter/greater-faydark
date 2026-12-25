@@ -24,6 +24,7 @@
 
 <footer>
   <label id="tod" title="Tid på dygnet"><span id="clock">10:00</span><input id="hour" type="range" min="0" max="24" step="0.1" value="10" aria-label="Tid på dygnet"></label>
+  <label id="trees" title="Hur mycket träd som visas (T stänger av och på)"><span>Träd</span><input id="treeamt" type="range" min="0" max="100" step="5" value="100" aria-label="Mängd träd"></label>
   <button id="b-names" aria-pressed="true" title="Namn (L)">Namn</button>
   <button id="b-clouds" aria-pressed="true" title="Moln (M)">Moln</button>
   <button id="b-fly" aria-pressed="false" title="Flyg fritt (F)">Flyg</button>
@@ -39,15 +40,21 @@
     <dt>Högerdra</dt><dd>Vrid och luta (eller Shift + dra)</dd>
     <dt>Klick</dt><dd>Zoninfo. Dubbelklick zoomar in</dd>
     <dt>W A S D, Q E</dt><dd>Flytta och vrid</dd>
-    <dt>F</dt><dd>Flyg fritt med mus och WASD. Shift ger fart</dd>
+    <dt>F</dt><dd>Flyg fritt: styr med musen och WASD. E eller mellanslag uppåt, Q neråt, Shift ger fart, F avslutar</dd>
     <dt>Pil ner / upp</dt><dd>Våningar i en dungeon. Zooma ut för att lämna den</dd>
+    <dt>T</dt><dd>Träd av och på. Reglaget Träd väljer hur många som visas</dd>
     <dt>Esc</dt><dd>Tillbaka till hela världen</dd>
   </dl>
+  <p class="cred">Inofficiellt fanprojekt utan koppling till Daybreak Game Company. EverQuest är Daybreaks varumärke. Texturer från ambientCG och Poly Haven (CC0).</p>
 </div>
 
 <div id="intro"><h1>Norrath</h1><p id="status">Startar …</p></div>
 
 <script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js" } }</script>
-<script type="module" src="./js/main.js"></script>
+<script>
+  // a dropped connection while the program itself loads: start over a few times instead of hanging
+  function again() { const n = +(sessionStorage.getItem('norrath-try') || 0); if (n < 4) { sessionStorage.setItem('norrath-try', n + 1); setTimeout(() => location.reload(), 400 * (n + 1)); } else { sessionStorage.removeItem('norrath-try'); document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:auto 0 12%;text-align:center;z-index:99;color:#eee">Kunde inte ladda världen. Ladda om sidan.</p>'); } }
+</script>
+<script type="module" src="./js/main.js" onload="sessionStorage.removeItem('norrath-try')" onerror="again()"></script>
 </body>
 </html>
