@@ -8,7 +8,7 @@ attribute vec3 aGrid; attribute vec2 aH; uniform vec4 uT; uniform float uRange; 
 void main(){ vec2 g=aGrid.xy; vec3 w=vec3(uT.x+g.x*uT.z,aH.x,uT.y+g.y*uT.z); float d=distance(uCam,w); float m=smoothstep(.74,.98,d/uRange); w.y=mix(aH.x,aH.y,m)-aGrid.z*uT.z*.018; vW=w; vT=g; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 const FRAG = /* glsl */`
 #ifdef HOLES
-uniform vec4 uHole[HOLES];
+uniform vec4 uHole[HOLES]; uniform float uHoleY[HOLES];
 #endif
 varying vec3 vW; varying vec2 vT; uniform vec4 uT; uniform sampler2D tCol,tMat,tNrm,tWave; uniform sampler2DArray tG,tGN; uniform vec3 uMean[8]; uniform float uLayerTint;
 vec3 dn; vec2 gx_,gy_; float lam;
@@ -17,7 +17,7 @@ vec3 one(int L, vec2 p, vec2 dx, vec2 dy, float s, out vec2 n){ vec4 c=textureGr
 vec3 smp(int L, vec2 p, vec2 dx, vec2 dy, float base, out vec2 n){ float l=max(lam,0.),f=fract(l),s=base*exp2(floor(l)); vec2 a,b; vec3 c0=one(L,p,dx,dy,s,a), c1=one(L,mat2(.8,.6,-.6,.8)*p+37.,mat2(.8,.6,-.6,.8)*dx,mat2(.8,.6,-.6,.8)*dy,s*2.,b); f=smoothstep(.25,.75,f); n=mix(a,b*mat2(.8,.6,-.6,.8),f); return mix(c0,c1,f); }
 void main(){
 #ifdef HOLES
-  for(int i=0;i<HOLES;i++){ vec4 b=uHole[i]; if(vW.x>b.x&&vW.z>b.y&&vW.x<b.z&&vW.z<b.w) discard; } // no ground inside a house with a cellar
+  for(int i=0;i<HOLES;i++){ vec4 b=uHole[i]; if(vW.x>b.x&&vW.z>b.y&&vW.x<b.z&&vW.z<b.w&&vW.y<uHoleY[i]) discard; } // no ground inside a house with a cellar
 #endif
   vec3 V=uCam-vW; float d=length(V); V/=d; vec2 uv=vT; vec4 nt=texture2D(tNrm,(uv*128.+.5)/129.); vec3 N; N.xz=(nt.xy*2.-1.)*(1.+.75*smoothstep(9000.,70000.,d)); N.y=sqrt(max(.02,1.-dot(N.xz,N.xz))); float ao=nt.z;
   vec2 cu=(uv*255.+.5)/256.; vec4 col=texture2D(tCol,cu), mt=texture2D(tMat,cu);
@@ -55,7 +55,7 @@ export class Terrain {
   }
   _grid(Q) { const V = Q + 1, a = new Float32Array((V * V + V * 4) * 3), ix = []; let o = 0; for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { a[o++] = i / Q; a[o++] = j / Q; a[o++] = 0; } for (let e = 0; e < 4; e++) for (let t = 0; t < V; t++) { const s = t / Q; const [x, y] = [[s, 0], [s, 1], [0, s], [1, s]][e]; a[o++] = x; a[o++] = y; a[o++] = 1; } for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const p = j * V + i; ix.push(p, p + V, p + 1, p + 1, p + V, p + V + 1); } const edge = [(t) => t, (t) => Q * V + t, (t) => t * V, (t) => t * V + Q]; for (let e = 0; e < 4; e++) for (let t = 0; t < Q; t++) { const p = edge[e](t), q = edge[e](t + 1), s = V * V + e * V + t; if (e === 0 || e === 3) ix.push(p, q, s, q, s + 1, s); else ix.push(p, s, q, q, s, s + 1); } return { attr: new THREE.BufferAttribute(a, 3), index: new THREE.BufferAttribute(new Uint32Array(ix), 1) }; }
   // boxes [x0, z0, x1, z1] where the ground is left out
-  setHoles(l) { this.holes = l; this.matH = mat({ vertexShader: VERT, fragmentShader: `#define HOLES ${l.length}\n` + FRAG, uniforms: { ...this.u, uHole: { value: l.map((b) => new THREE.Vector4(...b)) } } }); }
+  setHoles(l) { this.holes = l; this.matH = mat({ vertexShader: VERT, fragmentShader: `#define HOLES ${l.length}\n` + FRAG, uniforms: { ...this.u, uHole: { value: l.map((b) => new THREE.Vector4(...b.slice(0, 4))) }, uHoleY: { value: l.map((b) => b[4] ?? 1e6) } } }); }
   span(l) { return this.W.half * 2 / (1 << l); }
   _request(k, l, x, z, pr) { if (this.pending.has(k)) { this.pending.get(k).pr = pr; return; } const q = { k, l, x, z, pr, id: ++this.n }; this.pending.set(k, q); this.queue.push(q); }
   _pump() { if (!this.queue.length) return; this.queue.sort((a, b) => a.pr - b.pr); for (const w of this.workers) while (w.busy < 2 && this.queue.length) { const q = this.queue.shift(); if (this.frame - (q.want ?? this.frame) > 90 && q.l > 2) { this.pending.delete(q.k); continue; } w.busy++; w.postMessage({ id: q.k, url: new URL(`${this.base}t/${q.k}.bin`, location.href).href, span: this.span(q.l), hmin: this.W.hmin, hstep: this.W.hstep, fine: q.l === this.W.leaf }); } }

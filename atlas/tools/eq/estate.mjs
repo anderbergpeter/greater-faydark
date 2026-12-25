@@ -1,7 +1,7 @@
 // Public edition: the inside of the Estate of Unrest, from the marble floors down to the pit below the cellar.
 // Walls, floors, stairs and openings stand where they are measured to stand; every picture (paintestate.mjs) and piece of furniture is our own,
 // and the light in the rooms is worked out here from the places of the lamps. Coordinates are Unrest's own: x right and z away from the gate, y up.
-import { M, T, hash } from './opengeo.mjs'; import { openS3D, parseWLD } from './s3d.mjs'; import { EQ } from './zones.mjs';
+import { M, T, hash } from './opengeo.mjs'; import { openS3D, parseWLD } from './s3d.mjs'; import { EQ } from './zones.mjs'; import { grotto, FALL } from './grotto.mjs';
 const P = { PANEL: 28, PILR: 29, BOOKS: 30, KITCH: 31, CURTAIN: 32, MARBLE: 33, PARQ: 34, DUNG: 35, SHACKLE: 36, VAULT: 37, BOARDS: 38, BRICK: 39, WEB: 40, BLOOD: 41, RUG: 42, VELVET: 43, STONE: 44, CHIMNEY: 45, GREEN: 46, EBONY: 47 }, PIC = 4, GLOW = 3;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 // what a surface is made of, and the picture that goes on it
@@ -91,6 +91,10 @@ export function estate(k, { ox, oz, dy, meshes, inst }) {
     if (e < .55) quad([x - C, y, z - D], [x + D * .5, y + .02, z - C * .5], [x + C, y + .1, z + D], [x - D * .5, y + .03, z + C * .5], [M.CLOTH, 0, T.BROWN]); // a dead leaf
     else if (e < .93) { const t = .06 + s * .3; quad([x - C, y, z - D], [x + D, y, z - C], [x + D * .7, y + t, z - C * .7], [x - C * .6, y + t, z - D * .6], [M.PLASTER, 0, T.GREY]); quad([x + D, y, z - C], [x + C, y, z + D], [x + C * .6, y + t, z + D * .6], [x + D * .7, y + t, z - C * .7], [M.PLASTER, 0, T.GREY]); quad([x + C, y, z + D], [x - C, y, z - D], [x - C * .6, y + t, z - D * .6], [x + C * .6, y + t, z + D * .6], [M.PLASTER, 0, T.GREY]); quad([x - C * .6, y + t, z - D * .6], [x + D * .7, y + t, z - C * .7], [x + C * .6, y + t, z + D * .6], [x, y + t, z], [M.PLASTER, 0, T.GREY]); } // a flake of plaster
     else rod([x - C * 4, y + .08, z - D * 4], [x + C * 4, y + .1, z + D * 4], .1, OAK); bits++; } } // a stick of wood
+  // the drowned passage and the room in the hill by the pond
+  const GM = { rock: [M.ROCK, 0, T.MOSS], earth: [M.DIRT, 0, T.BROWN], water: [M.CLOTH, 1, T.NONE] }; for (const g of grotto(-298.3)) { const m = GM[g.tex]; k.i.push(...g.p.map((p, i) => { const id = k.at(...p, ...g.uv[i], m[0], m[2], m[1]); k.shine(id, Math.round(g.l[i]), 1, g.tex === 'earth' ? 8 : 6); return id; })); }
+  { const P = FALL.at, D = 6, at = (i, j) => { const [x, y] = P[i], z = FALL.z[0] + (FALL.z[1] - FALL.z[0]) * j / D, e = j === 0 || j === D; return [x, y + (e ? -.9 : .35 * Math.sin(j * 2.1 + i * 1.7)), z + (e ? .8 * Math.sin(i * 2.3 + j) : 0)]; };
+    for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j < D; j++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)].map((p) => { const id = k.at(...p, p[0] / 8, p[2] / 8, M.CLOTH, T.NONE, 1); k.shine(id, 0, 7, 6); return id; }); k.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
   k.X = null; return { faces: F.length, things: n, webs, bits }; }
 
 /** where there is air below the ground: per cell of two feet the height of floor and ceiling, for the camera */

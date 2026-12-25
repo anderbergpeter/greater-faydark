@@ -4,15 +4,17 @@ import * as THREE from 'three';
 export const U = {
   uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3).normalize() }, uSunC: { value: new THREE.Color() }, uSkyC: { value: new THREE.Color() }, uHorC: { value: new THREE.Color() }, uGndC: { value: new THREE.Color() },
   uNoise: { value: null }, uShA: { value: null }, uShB: { value: null }, uShC: { value: null }, uShM: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] }, uShR: { value: new THREE.Vector3() }, uShOn: { value: 1 },
-  uHaze: { value: 1 }, uCloud: { value: 0.41 }, uIndoor: { value: 0 }, uClip: { value: 1e6 }, uLamp: { value: new THREE.Vector3() }, uLampR: { value: 600 }, uNight: { value: 0 }, uPx: { value: 1000 }, uClear: { value: 0 }, uUltra: { value: 0 },
+  uHaze: { value: 1 }, uCloud: { value: 0.41 }, uIndoor: { value: 0 }, uClip: { value: 1e6 }, uLamp: { value: new THREE.Vector3() }, uLampR: { value: 600 }, uNight: { value: 0 }, uPx: { value: 1000 }, uClear: { value: 0 }, uUltra: { value: 0 }, uWet: { value: 0 },
 };
 export const CLOUD_Y = 6800;
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler3D;
-uniform vec3 uCam, uSun, uSunC, uSkyC, uHorC, uGndC, uShR, uLamp; uniform float uTime, uHaze, uCloud, uIndoor, uClip, uLampR, uNight, uShOn, uPx, uClear, uUltra;
+uniform vec3 uCam, uSun, uSunC, uSkyC, uHorC, uGndC, uShR, uLamp; uniform float uTime, uHaze, uCloud, uIndoor, uClip, uLampR, uNight, uShOn, uPx, uClear, uUltra, uWet;
 uniform sampler2D uNoise; uniform sampler2DShadow uShA, uShB, uShC; uniform mat4 uShM[3];
 float sat(float x){ return clamp(x,0.,1.); }
+// the surface of the water seen from below: bright, wrinkled, and dark where it is looked at aslant
+vec3 under(vec3 wp){ vec2 p=wp.xz; float a=texture2D(uNoise,p/61.+uTime*.009).r+texture2D(uNoise,p.yx/27.-uTime*.013).g, b=texture2D(uNoise,p/23.-uTime*.017).g+texture2D(uNoise,p.yx/11.+uTime*.021).r, c=.55*sat(1.-abs(a-1.)*3.2)+.6*sat(1.-abs(b-1.)*3.6); float up=abs(normalize(wp-uCam).y); return (vec3(.05,.19,.18)+vec3(.45,.75,.62)*max(c,0.)*max(c,0.)*.55)*mix(.25,1.,smoothstep(.25,.85,up))*dot(uSkyC,vec3(1.1))*mix(.3,1.,sat(uWet*2.5-1.5)); }
 vec3 toLin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 skyCol(vec3 d){
@@ -26,6 +28,7 @@ vec3 skyCol(vec3 d){
 // optical depth through an atmosphere that thins with height, so the view from above stays clear
 vec3 aerial(vec3 c, vec3 wp){
   if(uIndoor>.5) return c;
+  if(uWet>.01){ float q=distance(wp,uCam); vec3 A=exp(-q*vec3(.050,.021,.023)); vec3 f=mix(vec3(.006,.030,.030),vec3(.030,.120,.115),sat(uWet*2.-1.))*(.35+dot(uSkyC,vec3(.9))); return c*A+f*(1.-A); }
   vec3 v=wp-uCam; float d=length(v); const float H=5200.; float a=exp(-max(uCam.y,0.)/H), b=exp(-max(wp.y,0.)/H); float dy=(wp.y-uCam.y)/H;
   float k=abs(dy)>.001 ? (a-b)/dy : a; float od=d*abs(k)*2.05e-5*uHaze;
   vec3 dir=v/d; float dn=sat(-dir.y); vec3 sc=mix(skyCol(normalize(vec3(dir.x,max(dir.y,.02),dir.z))),uSkyC*.27+uHorC*.03,smoothstep(.03,.55,dn));
