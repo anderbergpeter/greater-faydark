@@ -6,6 +6,8 @@ const UV = 15;
 export class Kit {
   constructor() { this.v = []; this.m = []; this.i = []; this.n = 0; this.X = null; }
   at(x, y, z, u, v, layer, tint = 0, kind = 0, lit = 255) { if (this.X) [x, y, z] = this.X(x, y, z); this.v.push(x, y, z, u, v); this.m.push((layer | kind << 12 | lit << 16 | tint << 24) >>> 0); return this.n++; }
+  // light of its own for a point inside a house: torch 0-255, daylight 0-7, hue 0 blue .. 7 white .. 15 amber (header lit: 2)
+  shine(i, torch, day, hue) { this.m[i] = (this.m[i] & 0x1f00f0ff | torch << 16 | day << 29 | hue << 8) >>> 0; }
   tri(a, b, c) { this.i.push(a, b, c); }
   // a b c d counter-clockwise seen from the front; uv from edge lengths
   quad(a, b, c, d, layer, tint, kind = 0, lit = 255, s = UV) { const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / s, h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / s; const p = this.at(...a, 0, 0, layer, tint, kind, lit), q = this.at(...b, w, 0, layer, tint, kind, lit), r = this.at(...c, w, h, layer, tint, kind, lit), t = this.at(...d, 0, h, layer, tint, kind, lit); this.i.push(p, q, r, p, r, t); }
