@@ -1,0 +1,70 @@
+// Step 1: read every zone from the client and rasterise its ground (8 units/cell), in atlas coordinates:
+//   x east, z south, y up  <=>  client mesh (my, mx, mz) with x = -my, z = -mx, y = mz
+import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'; import zlib from 'node:zlib';
+import { isMainThread, Worker, parentPort, workerData } from 'node:worker_threads'; import os from 'node:os';
+import { openS3D, parseWLD } from './s3d.mjs'; import { decode, resize } from './image.mjs'; import { classify, K, G } from './classify.mjs';
+export const EQ = process.env.EQ_DIR || 'C:/Program Files (x86)/Sony/EverQuest/';
+export const CELL = 8;
+const ROOT = path.resolve(import.meta.dirname, '../..'); export const TMP = path.join(ROOT, 'world', '_tmp');
+
+export function loadZone(z) {
+  const a = openS3D(EQ + z + '.s3d'); const w = parseWLD(a.get(z + '.wld'));
+  const meshes = w.meshes(); const tex = new Map();
+  const texInfo = (name) => { if (!name) return null; if (tex.has(name)) return tex.get(name); const im = decode(a.get(name)); let r = null; if (im) { if (/^ice\d/.test(name)) for (let i = 0; i < im.data.length; i += 4) if (im.data[i] > 200 && im.data[i + 1] < 40 && im.data[i + 2] > 200) { im.data[i] = 120; im.data[i + 1] = 158; im.data[i + 2] = 180; } let s = [0, 0, 0]; for (let i = 0; i < im.data.length; i += 4) for (let k = 0; k < 3; k++) s[k] += im.data[i + k]; const n = im.data.length / 4; r = { c: s.map((v) => v / n), im, small: resize(im, 32, 32).data }; } tex.set(name, r); return r; };
+  for (const m of meshes) for (const mt of m.mats) { const t = texInfo(mt.tex); mt.info = t; mt.cls = mt.method === 0 ? { k: K.SKIP } : classify(mt.tex, t?.c); }
+  let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
+  return { a, meshes, inst, texInfo };
+}
+
+/** fill cells below `lim` from their surroundings, coarse to fine */
+export function pushpull(src, W, H, lim) {
+  const lv = [{ d: Float32Array.from(src), W, H, w: Float32Array.from(src, (v) => v > lim ? 1 : 0) }]; for (let i = 0; i < src.length; i++) if (src[i] <= lim) lv[0].d[i] = 0;
+  while (lv.at(-1).W > 2 || lv.at(-1).H > 2) { const p = lv.at(-1), w = (p.W + 1) >> 1, h = (p.H + 1) >> 1, d = new Float32Array(w * h), q = new Float32Array(w * h); for (let y = 0; y < p.H; y++) for (let x = 0; x < p.W; x++) { const i = y * p.W + x, o = (y >> 1) * w + (x >> 1); d[o] += p.d[i] * p.w[i]; q[o] += p.w[i]; } for (let i = 0; i < d.length; i++) if (q[i]) { d[i] /= q[i]; q[i] = Math.min(1, q[i]); } lv.push({ d, W: w, H: h, w: q }); }
+  for (let l = lv.length - 2; l >= 0; l--) { const a = lv[l], b = lv[l + 1]; for (let y = 0; y < a.H; y++) for (let x = 0; x < a.W; x++) { const i = y * a.W + x; if (a.w[i] >= 1) continue; const fx = Math.max(0, x / 2 - 0.25), fy = Math.max(0, y / 2 - 0.25), X = Math.min(b.W - 1, fx | 0), Y = Math.min(b.H - 1, fy | 0), X1 = Math.min(b.W - 1, X + 1), Y1 = Math.min(b.H - 1, Y + 1), u = fx - X, v = fy - Y; const s = (b.d[Y * b.W + X] * (1 - u) + b.d[Y * b.W + X1] * u) * (1 - v) + (b.d[Y1 * b.W + X] * (1 - u) + b.d[Y1 * b.W + X1] * u) * v; a.d[i] = a.d[i] * a.w[i] + s * (1 - a.w[i]); a.w[i] = 1; } }
+  return lv[0].d;
+}
+
+export function raster(z) {
+  const { meshes, inst } = loadZone(z);
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const c = m.mats[m.pmat[t]]?.cls?.k; if (!c || c === K.WATER) continue; for (let q = 0; q < 3; q++) { const i = m.idx[t * 3 + q] * 3, X = -m.pos[i + 1], Z = -m.pos[i]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; } }
+  x0 = Math.floor(x0 / CELL) * CELL; z0 = Math.floor(z0 / CELL) * CELL; const W = Math.ceil((x1 - x0) / CELL) + 1, H = Math.ceil((z1 - z0) / CELL) + 1;
+  const h = new Float32Array(W * H).fill(-1e6), rgb = new Uint8Array(W * H * 3), cls = new Uint8Array(W * H).fill(255), wat = new Float32Array(W * H).fill(-1e6), top = new Float32Array(W * H).fill(-1e6), face = new Uint8Array(W * H), sfl = new Float32Array(W * H).fill(1e6);
+  const water = []; // water triangles
+  for (const m of meshes) { const P = m.pos;
+    for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; const c = mt?.cls; if (!c || c.k === K.SKIP) continue;
+      const i0 = m.idx[t * 3], i1 = m.idx[t * 3 + 1], i2 = m.idx[t * 3 + 2];
+      const ax = -P[i0 * 3 + 1], az = -P[i0 * 3], ay = P[i0 * 3 + 2], bx = -P[i1 * 3 + 1], bz = -P[i1 * 3], by = P[i1 * 3 + 2], cx = -P[i2 * 3 + 1], cz = -P[i2 * 3], cy = P[i2 * 3 + 2];
+      // orientation: client triangles are clockwise seen from their front
+      const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(den) < 1e-3) continue; const up = den > 0;
+      if (c.k === K.WATER) water.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      const gx0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.floor((Math.max(az, bz, cz) - z0) / CELL));
+      const sm = mt.info?.small, U = m.uv, v3 = Math.abs(ay - by) + Math.abs(ay - cy);
+      for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+        const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
+        const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx;
+        if (c.k === K.WATER) { if (y > wat[o]) wat[o] = y; continue; }
+        if (y > top[o]) { top[o] = y; face[o] = up ? 1 : 2; }
+        if (c.k === K.STRUCT) { if (up && y < sfl[o]) sfl[o] = y; continue; }
+        if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v -= Math.floor(v); const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; } } }
+      } } }
+  // fill cut-outs under buildings, then keep the ground just below any street or floor close to it
+  const F = pushpull(h, W, H, -1e5); const cap = new Float32Array(W * H).fill(1e6);
+  for (const m of meshes) { const P = m.pos; for (let t = 0; t < m.pmat.length; t++) { if (m.mats[m.pmat[t]]?.cls?.k !== K.STRUCT) continue; const i0 = m.idx[t * 3] * 3, i1 = m.idx[t * 3 + 1] * 3, i2 = m.idx[t * 3 + 2] * 3; const ax = -P[i0 + 1], az = -P[i0], ay = P[i0 + 2], bx = -P[i1 + 1], bz = -P[i1], by = P[i1 + 2], cx = -P[i2 + 1], cz = -P[i2], cy = P[i2 + 2]; const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (den < 1e-3) continue;
+    const nl = Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)); if (den / nl < 0.7) continue;
+    const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.ceil((Math.max(az, bz, cz) - z0) / CELL));
+    for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) { const px = x0 + gx * CELL, pz = z0 + gz * CELL; const l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / den, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / den, l0 = 1 - l1 - l2; if (l0 < -0.15 || l1 < -0.15 || l2 < -0.15) continue; const y = ay * l0 + by * l1 + cy * l2, o = gz * W + gx; if (Math.abs(y - F[o]) < 45 && y < cap[o]) cap[o] = y; } } }
+  const g2 = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g2[i] = Math.min(F[i], cap[i] - 2.5);
+  let nG = 0, nUp = 0, nDn = 0; for (let i = 0; i < W * H; i++) { if (h[i] > -1e5) nG++; if (face[i] === 1) nUp++; else if (face[i] === 2) nDn++; }
+  return { z, x0, z0, W, H, h, g: g2, rgb, cls, wat, top, face, sfl, water: new Float32Array(water), inst: inst.map((i) => ({ n: i.name, x: -i.y, y: i.z, z: -i.x, r: i.rot[2], rot: i.rot, s: i.scale })), stat: { ground: nG / (W * H), open: nUp / Math.max(1, nUp + nDn) } };
+}
+
+export async function pool(file, jobs, data = {}, n = Math.min(10, os.cpus().length - 2)) { // simple worker pool: worker gets {job}, answers {job,res}
+  const res = new Map(); let q = 0; await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, () => new Promise((ok, bad) => { const w = new Worker(file, { workerData: data, resourceLimits: { maxOldGenerationSizeMb: 4096 } }); const next = () => { if (q >= jobs.length) { w.postMessage(null); ok(); return; } w.postMessage(jobs[q++]); }; w.on('message', (m) => { if (m.err) console.log('ERR', m.job, m.err); res.set(m.job, m.res); next(); }); w.on('error', bad); next(); }))); return res;
+}
+if (!isMainThread && workerData?.step === 'zones') parentPort.on('message', (z) => { if (z === null) return process.exit(0); try { const r = raster(z); fs.writeFileSync(path.join(TMP, z + '.v8'), v8.serialize(r)); parentPort.postMessage({ job: z, res: r.stat }); } catch (e) { parentPort.postMessage({ job: z, err: e.stack }); } });
+if (isMainThread && process.argv[1] === import.meta.filename) {
+  fs.mkdirSync(TMP, { recursive: true }); const Z = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/zones.json'))).zones; const list = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(Z);
+  const t = Date.now(); const r = await pool(import.meta.filename, list, { step: 'zones' }); console.log('zones', r.size, ((Date.now() - t) / 1000).toFixed(1) + 's');
+  console.log([...r].filter(([z]) => Z[z].type !== 'outdoor').map(([z, s]) => `${z}:${s?.open.toFixed(2)}/${s?.ground.toFixed(2)}`).join(' '));
+}

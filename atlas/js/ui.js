@@ -1,139 +1,21 @@
-// DOM side of the atlas: side panel, breadcrumbs, search, tooltip, loading overlay.
-import { zones, zone, edgesFrom, searchZones, CONTINENTS, EXP_NAMES, TYPE_NAMES } from './data.js';
-
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-const TIPS = [
-  'Soloing is a lost art. Grouping is a found one.',
-  'Camp check? Everything is camped.',
-  'Don\'t forget to bind before you take the boat.',
-  'If you can\'t see the zone line, keep running.',
-  'Bring a torch. Or a gnome.',
-  'Sense Heading goes up when you least need it.',
-  'The griffon knows where you are.',
-  'Train to zone! Sorry!',
-];
-
+// Panels and controls around the map.
+import * as THREE from 'three';
+const $ = (s) => document.querySelector(s); const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const CONT = { antonica: 'Antonica', odus: 'Odus', faydwer: 'Faydwer', kunark: 'Kunark', velious: 'Velious', ocean: 'Haven', planes: 'Planen' };
+const TYPE = { outdoor: 'Utomhus', city: 'Stad', dungeon: 'Dungeon', ocean: 'Hav', plane: 'Plan' }, EXP = ['Classic', 'Kunark', 'Velious'], QN = ['Snabb', 'Normal', 'Hög'];
 export class UI {
-  constructor(app) {
-    this.app = app;
-    this.panel = $('#panel'); this.body = $('#panelbody');
-    this.tip = $('#tip'); this.crumbs = $('#crumbs');
-    this.searchbox = $('#searchbox'); this.results = $('#searchresults');
-    this.sel = -1;
-    $('#panelclose').onclick = () => this.hidePanel();
-    this._wireSearch();
-  }
-
-  // ---------- breadcrumbs ----------
-  setCrumbs(z) {
-    const parts = [`<a data-go="world">Norrath</a>`];
-    if (z) {
-      parts.push(`<span class="sep">›</span><a data-cont="${z.cont}">${esc(CONTINENTS[z.cont])}</a>`);
-      parts.push(`<span class="sep">›</span><span class="cur">${esc(z.long)}</span>`);
-    }
-    this.crumbs.innerHTML = parts.join('');
-    this.crumbs.querySelectorAll('a').forEach((a) => {
-      a.onclick = () => a.dataset.go ? this.app.flyWorld() : this.app.flyContinent(a.dataset.cont);
-    });
-  }
-
-  // ---------- panel ----------
-  showZone(z) {
-    const edges = edgesFrom(z.short);
-    const Z = zones();
-    const conn = edges.map((e) => {
-      const t = Z[e.b]; if (!t) return '';
-      const k = e.kind === 'boat' ? 'Båt' : e.kind === 'portal' ? 'Portal' : 'Zonlinje';
-      return `<li data-zone="${t.short}" data-edge="${esc(e.a)}|${esc(e.b)}"><span class="k">${k}</span><span class="arrow">→</span><span>${esc(t.long)}</span></li>`;
-    }).join('');
-    const pois = (z.pois || []).map((p) => `<li>${esc(p)}</li>`).join('');
-    const zem = z.zem ? `${z.zem} (${z.zemPct}%)` : '—';
-    const wikiUrl = `https://wiki.project1999.com/${encodeURIComponent(z.wiki.replace(/ /g, '_'))}`;
-    this.body.innerHTML = `
-      <h2>${esc(z.long)}</h2>
-      <div class="sub">${esc(CONTINENTS[z.cont])} · ${esc(TYPE_NAMES[z.type] || z.type)} · <span class="tag exp${z.exp}">${esc(EXP_NAMES[z.exp])}</span></div>
-      <table>
-        <tr><td>Nivåer</td><td>${esc(z.levels || '—')}</td></tr>
-        <tr><td>ZEM</td><td>${esc(zem)}</td></tr>
-        <tr><td>/who</td><td>${esc(z.who || z.short)}</td></tr>
-        ${z.succor ? `<tr><td>Succor</td><td>${esc(z.succor)}</td></tr>` : ''}
-        <tr><td>Kartlinjer</td><td>${z.lines.toLocaleString('sv-SE')} segment</td></tr>
-      </table>
-      ${z.desc ? `<p>${esc(z.desc)}${z.desc.length >= 395 ? '…' : ''}</p>` : ''}
-      <div class="actions">
-        <button class="btn" data-act="fly">Flyg dit</button>
-        <button class="btn alt" data-act="close">Zooma ner</button>
-        <a class="btn alt" href="${wikiUrl}" target="_blank" rel="noopener">P99 Wiki ↗</a>
-      </div>
-      ${z.level === -1 ? `<p class="srcnote">Underjordisk zon: visas i lagret "Underjord ${z.depth}" (piltangent ner).</p>` : ''}
-      <h3>Kopplingar (${edges.length})</h3>
-      <ul class="conn">${conn || '<li><span class="k"></span>Inga kända zonlinjer</li>'}</ul>
-      ${pois ? `<h3>Platser (från wikins karta)</h3><ul>${pois}</ul>` : ''}
-      <div class="srcnote">Källor: Brewalls kartfiler, EQEmu/PEQ zone_points, wiki.project1999.com</div>`;
-    this.body.querySelector('[data-act="fly"]')?.addEventListener('click', () => this.app.flyToZone(z.short, 'overview'));
-    this.body.querySelector('[data-act="close"]')?.addEventListener('click', () => this.app.flyToZone(z.short, 'close'));
-    this.body.querySelectorAll('.conn li[data-zone]').forEach((li) => {
-      li.onclick = () => {
-        const [a, b] = li.dataset.edge.split('|');
-        const e = edgesFrom(a).find((x) => x.b === b);
-        this.app.flyToEdge(e);
-      };
-    });
-    this.panel.classList.remove('hidden');
-    this.panel.scrollTop = 0;
-  }
-  hidePanel() { this.panel.classList.add('hidden'); }
-
-  // ---------- tooltip ----------
-  showTip(html, x, y) { this.tip.innerHTML = html; this.tip.style.left = x + 'px'; this.tip.style.top = y + 'px'; this.tip.classList.remove('hidden'); }
-  hideTip() { this.tip.classList.add('hidden'); }
-  zoneTip(z) { return `<b>${esc(z.long)}</b><div class="m">${esc(CONTINENTS[z.cont])} · ${esc(TYPE_NAMES[z.type] || z.type)}${z.levels ? ' · lvl ' + esc(z.levels) : ''}</div>`; }
-
-  // ---------- loading ----------
-  async loading(title, sub, work) {
-    const el = $('#loading');
-    $('#loadtitle').textContent = title;
-    $('#loadsub').textContent = sub || TIPS[Math.floor(Math.random() * TIPS.length)];
-    el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('on');
-    await new Promise((r) => setTimeout(r, 380));
-    try { await work(); } finally {
-      await new Promise((r) => setTimeout(r, 250));
-      el.classList.remove('on');
-      setTimeout(() => el.classList.add('hidden'), 400);
-    }
-  }
-
-  // ---------- search ----------
-  _wireSearch() {
-    const render = () => {
-      const q = this.searchbox.value;
-      const hits = searchZones(q);
-      this.hits = hits; this.sel = hits.length ? Math.min(Math.max(this.sel, 0), hits.length - 1) : -1;
-      this.results.innerHTML = hits.map((z, i) => `<div class="sr${i === this.sel ? ' sel' : ''}" data-z="${z.short}"><span>${esc(z.long)}</span><span class="srm">${esc(CONTINENTS[z.cont])}${z.levels ? ' · ' + esc(z.levels) : ''}</span></div>`).join('');
-      this.results.classList.toggle('open', hits.length > 0);
-      this.results.querySelectorAll('.sr').forEach((d) => { d.onmousedown = (ev) => { ev.preventDefault(); this._pick(d.dataset.z); }; });
-    };
-    this.searchbox.addEventListener('input', () => { this.sel = 0; render(); });
-    this.searchbox.addEventListener('focus', render);
-    this.searchbox.addEventListener('blur', () => setTimeout(() => this.results.classList.remove('open'), 150));
-    this.searchbox.addEventListener('keydown', (ev) => {
-      if (ev.key === 'ArrowDown') { this.sel = Math.min((this.hits?.length || 1) - 1, this.sel + 1); render(); ev.preventDefault(); }
-      else if (ev.key === 'ArrowUp') { this.sel = Math.max(0, this.sel - 1); render(); ev.preventDefault(); }
-      else if (ev.key === 'Enter') { const h = this.hits?.[this.sel]; if (h) this._pick(h.short); }
-      else if (ev.key === 'Escape') { this.searchbox.blur(); }
-      ev.stopPropagation();
-    });
-  }
-  _pick(short) {
-    this.searchbox.value = ''; this.results.classList.remove('open'); this.searchbox.blur();
-    this.app.selectZone(short, true);
-  }
-
-  /** initial build progress on the intro screen */
-  progress(done, total, name) {
-    const el = document.getElementById('introstatus');
-    if (el) el.textContent = `Bygger Norrath… ${done}/${total}  ${name}`;
-  }
+  constructor(app) { this.app = app; const a = app; $('#home').onclick = () => a.home(); for (const c of ['antonica', 'odus', 'faydwer', 'kunark', 'velious']) { const b = document.createElement('button'); b.textContent = CONT[c]; b.onclick = () => a.continent(c); $('#conts').append(b); } const pl = document.createElement('button'); pl.textContent = 'Planen'; pl.onclick = () => this.planes(); $('#conts').append(pl);
+    const hour = $('#hour'); hour.value = a.time; const show = () => { const h = +hour.value % 24; $('#clock').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }; hour.oninput = () => { a.setHour(+hour.value % 24); show(); }; show();
+    const tog = (id, f) => { const b = $(id); b.onclick = () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); f(v); }; return b; }; this.bN = tog('#b-names', (v) => { a.labels.on = v; }); this.bC = tog('#b-clouds', (v) => a.setClouds(v)); this.bF = tog('#b-fly', (v) => a.rig.setFree(v)); this.bH = tog('#b-help', (v) => { $('#help').hidden = !v; }); const q = $('#b-qual'); q.textContent = QN[a.quality]; q.onclick = () => { a.locked = true; a.setQuality((a.quality + 1) % 3); q.textContent = QN[a.quality]; }; this.q = q; $('#compass').onclick = () => { a.rig.gYaw = Math.round(a.rig.gYaw / 6.283185) * 6.283185; };
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && a.rig.free) { a.rig.setFree(false); this.bF.setAttribute('aria-pressed', false); } });
+    addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' && e.target.type === 'text') return; const k = e.code; if (k === 'KeyL') this.bN.click(); else if (k === 'KeyM') this.bC.click(); else if (k === 'KeyF') this.bF.click(); else if (k === 'KeyH') this.bH.click(); else if (k === 'KeyN') $('#compass').click(); else if (k === 'Slash') { e.preventDefault(); $('#q').focus(); } else if (k === 'Escape') { if (!a.rig.free) a.home(); } else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); const d = k === 'ArrowDown' ? 1 : -1; if (a.mode === 'under') a.setFloor(a.floor + d); else if (d > 0 && a.mode === 'world') this.nearest(); } }); this._search(); }
+  nearest() { const a = this.app, T = a.rig.T; let b = null, m = 1e9; for (const e of a.exits) { if (a.W.zones[e.b].kind !== 'under' || a.W.zones[e.a].kind !== 'surface') continue; const d = Math.hypot(e.x - T.x, e.z - T.z); if (d < m) { m = d; b = e; } } if (b && m < Math.max(900, a.rig.D * 0.7)) { this.zone(b.b); a.enter(b.b, b); } }
+  _search() { const q = $('#q'), h = $('#hits'); let sel = 0, list = []; const draw = () => { const t = q.value.trim().toLowerCase(); list = !t ? [] : Object.values(this.app.Z).map((z) => { const l = z.long.toLowerCase(); return [l.startsWith(t) || z.short === t ? 0 : l.split(/\s+/).some((w) => w.startsWith(t)) ? 1 : l.includes(t) || z.wiki.toLowerCase().includes(t) ? 2 : 9, z]; }).filter((x) => x[0] < 9).sort((x, y) => x[0] - y[0] || x[1].long.localeCompare(y[1].long)).slice(0, 10).map((x) => x[1]); sel = Math.max(0, Math.min(sel, list.length - 1)); h.innerHTML = list.map((z, i) => `<button class="${i === sel ? 'sel' : ''}" data-z="${z.short}"><span>${esc(z.long)}</span><small>${CONT[z.cont]}</small></button>`).join(''); }; const go = (z) => { q.value = ''; q.blur(); h.innerHTML = ''; this.app.go(z); }; q.oninput = () => { sel = 0; draw(); }; q.onfocus = draw; q.onblur = () => setTimeout(() => { h.innerHTML = ''; }, 160); h.onpointerdown = (e) => { const b = e.target.closest('button'); if (b) { e.preventDefault(); go(b.dataset.z); } }; q.onkeydown = (e) => { if (e.key === 'ArrowDown') { sel++; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel--; draw(); e.preventDefault(); } else if (e.key === 'Enter' && list[sel]) go(list[sel].short); else if (e.key === 'Escape') q.blur(); }; }
+  hide() { $('#panel').hidden = true; }
+  planes() { const p = $('#panel'); p.hidden = false; p.innerHTML = `<button class="x" aria-label="Stäng">×</button><h2>Planen</h2><p class="where">Egna världar bortom Norrath</p><div class="links">${['airplane', 'fearplane', 'hateplane', 'growthplane', 'mischiefplane'].map((s) => `<button data-z="${s}"><span>✦</span>${esc(this.app.Z[s].long)}</button>`).join('')}</div><p>Plane of Sky svävar över Freeport. De andra nås genom ljuspelarna där deras portaler står i spelet.</p>`; p.querySelector('.x').onclick = () => this.hide(); p.querySelectorAll('[data-z]').forEach((b) => { b.onclick = () => this.app.go(b.dataset.z); }); }
+  zone(s) { const z = this.app.Z[s], w = this.app.W.zones[s]; if (!z) return; const p = $('#panel'); p.hidden = false; p.scrollTop = 0; const ex = this.app.exits.filter((e) => e.a === s); const seen = new Set(); const links = ex.filter((e) => !seen.has(e.b) && seen.add(e.b)).map((e, i) => { const k = this.app.W.zones[e.b].kind; return `<button data-b="${e.b}"><span>${e.k === 'boat' ? '⛵' : k === 'plane' ? '✦' : k === 'under' ? '▼' : '→'}</span>${esc(this.app.Z[e.b].long)}</button>`; }).join(''); const row = (a, b) => b ? `<tr><td>${a}</td><td>${esc(b)}</td></tr>` : ''; const alone = w.kind === 'under' || (w.kind === 'plane' && s !== 'airplane'); const cut = z.desc ? z.desc.replace(/\s+\S*$/, z.desc.length > 390 ? ' …' : '$&') : '';
+    p.innerHTML = `<button class="x" aria-label="Stäng">×</button><h2>${esc(z.long)}</h2><p class="where">${CONT[z.cont]}, ${EXP[z.exp]}. ${TYPE[z.type]}</p><table>${row('Nivå', z.levels)}${row('ZEM', z.zem ? `${z.zem} (${z.zemPct} %)` : '')}${row('Succor', (z.succor || '').replace(/\{\{Loc\|[^|]*\|([^}]*)\}\}/, '$1'))}${row('/who', s)}</table>${cut ? `<p>${esc(cut)}</p>` : ''}<div class="act"><button class="pill go" data-go>${alone ? 'Gå in' : 'Flyg dit'}</button><a class="pill" href="https://wiki.project1999.com/${encodeURIComponent(z.wiki.replace(/ /g, '_'))}" target="_blank" rel="noopener">P99-wikin</a></div>${links ? `<h3>Härifrån kommer du till</h3><div class="links">${links}</div>` : ''}${z.pois?.length ? `<h3>På wikins karta</h3><ul>${z.pois.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`; p.querySelector('.x').onclick = () => this.hide(); p.querySelector('[data-go]').onclick = () => this.app.go(s); p.querySelectorAll('[data-b]').forEach((b) => { b.onclick = () => { const e = ex.find((x) => x.b === b.dataset.b); const k = this.app.W.zones[e.b].kind; if (k === 'under' || k === 'plane') this.app.follow({ ex: e }); else this.app.toExit(e); }; }); }
+  modeChanged() { this.bF.setAttribute('aria-pressed', false); this.floors(); }
+  floors() { const s = $('#storeys'), a = this.app; if (a.mode === 'world') { s.hidden = true; return; } s.hidden = false; const f = a.mode === 'under' ? a.floors : []; s.innerHTML = (f.length > 1 ? `<button data-f="-1" aria-pressed="${a.floor < 0}">Alla våningar</button>` + f.map((_, i) => `<button data-f="${i}" aria-pressed="${a.floor === i}">Våning ${i + 1}</button>`).join('') : '') + '<button class="out">Lämna</button>'; s.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => a.setFloor(+b.dataset.f); }); s.querySelector('.out').onclick = () => a.leave(); }
+  tick() { const a = this.app, T = a.rig.T; $('#compass i').style.transform = `rotate(${a.rig.yaw * 57.29578}deg)`; if (QN[a.quality] !== this.q.textContent) this.q.textContent = QN[a.quality]; let n = '', l = ''; if (a.mode !== 'world') n = a.Z[a.zoneIn]?.long || ''; else if (a.rig.bounds) n = 'Plane of Sky'; else if (a.rig.D < 26000) { const s = a.zoneAt(T.x, T.z); n = s ? a.Z[s].long : a.rig.D < 9000 ? 'Vildmark' : ''; if (s && a.rig.D < 6000) { const o = a.W.zones[s].off; l = `loc ${Math.round(-(T.z - o[1]))}, ${Math.round(-(T.x - o[0]))}`; } } if (this._n !== n) { this._n = n; $('#herename').textContent = n; } if (this._l !== l) { this._l = l; $('#hereloc').textContent = l; } }
 }

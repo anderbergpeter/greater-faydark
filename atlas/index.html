@@ -1,84 +1,53 @@
 <!DOCTYPE html>
 <html lang="sv">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Norrath Atlas — Project 1999</title>
-<link rel="stylesheet" href="./css/atlas.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Norrath</title>
+<link rel="stylesheet" href="./css/atlas.css">
 </head>
 <body>
-<div id="app"></div>
+<div id="view"></div>
+<div id="labels"></div>
 
-<!-- top bar -->
-<header id="topbar">
-  <div id="brand">
-    <span class="brand-title">NORRATH ATLAS</span>
-    <span class="brand-sub">Project 1999 · Classic · Kunark · Velious</span>
-  </div>
-  <nav id="crumbs"></nav>
-  <div id="search">
-    <input id="searchbox" type="text" placeholder="Sök zon… (t.ex. Guk, Karana, kael)" autocomplete="off" spellcheck="false" />
-    <div id="searchresults"></div>
-  </div>
+<header>
+  <button id="home" title="Hela världen (Esc)">Norrath</button>
+  <nav id="conts" aria-label="Kontinenter"></nav>
+  <div id="search"><input id="q" type="text" placeholder="Sök zon" autocomplete="off" spellcheck="false" aria-label="Sök zon"><div id="hits"></div></div>
 </header>
 
-<!-- side panel -->
-<aside id="panel" class="hidden">
-  <button id="panelclose" title="Stäng">×</button>
-  <div id="panelbody"></div>
-</aside>
+<aside id="panel" hidden></aside>
 
-<!-- bottom toolbar -->
-<footer id="toolbar">
-  <div class="group">
-    <button id="btn-world" class="tb" title="Hela världen (Esc)">Världen</button>
-    <button id="btn-fly" class="tb" title="Flygläge: WASD + mus (F)">Flyg</button>
-    <button id="btn-labels" class="tb active" title="Visa/dölj etiketter (L)">Etiketter</button>
-  </div>
-  <div class="group" id="layers">
-    <span class="lbl">Lager:</span>
-    <button class="tb active" data-layer="0" title="Ytan (pil upp)">Ytan</button>
-    <button class="tb" data-layer="1" title="Dungeons nivå 1 (pil ner)">Underjord 1</button>
-    <button class="tb" data-layer="2" title="Dungeons nivå 2 (pil ner igen)">Underjord 2</button>
-  </div>
-  <div class="group" id="expfilter">
-    <label><input type="checkbox" data-exp="0" checked /> Classic</label>
-    <label><input type="checkbox" data-exp="1" checked /> Kunark</label>
-    <label><input type="checkbox" data-exp="2" checked /> Velious</label>
-  </div>
-  <div class="group" id="hint">Scroll: zooma mot muspekaren · Vänster mus: rotera · Höger mus: panorera · Klicka på en zon för info</div>
+<div id="here"><span id="herename"></span><span id="hereloc"></span></div>
+
+<div id="storeys" hidden></div>
+
+<footer>
+  <label id="tod" title="Tid på dygnet"><span id="clock">10:00</span><input id="hour" type="range" min="0" max="24" step="0.1" value="10" aria-label="Tid på dygnet"></label>
+  <button id="b-names" aria-pressed="true" title="Namn (L)">Namn</button>
+  <button id="b-clouds" aria-pressed="true" title="Moln (M)">Moln</button>
+  <button id="b-fly" aria-pressed="false" title="Flyg fritt (F)">Flyg</button>
+  <button id="b-qual" title="Grafikkvalitet">Hög kvalitet</button>
+  <button id="b-help" aria-pressed="false" title="Kontroller (H)">Hjälp</button>
+  <button id="compass" title="Vrid mot norr (N)"><i></i></button>
 </footer>
 
-<!-- hover tooltip -->
-<div id="tip" class="hidden"></div>
-
-<!-- zone-in overlay -->
-<div id="loading" class="hidden">
-  <div class="loadbox">
-    <div class="loadtitle" id="loadtitle">LOADING, PLEASE WAIT...</div>
-    <div class="loadsub" id="loadsub"></div>
-  </div>
+<div id="help" hidden>
+  <dl>
+    <dt>Scrolla</dt><dd>Zooma mot muspekaren, från hela världen ner till gräset</dd>
+    <dt>Dra</dt><dd>Flytta kartan</dd>
+    <dt>Högerdra</dt><dd>Vrid och luta (eller Shift + dra)</dd>
+    <dt>Klick</dt><dd>Zoninfo. Dubbelklick zoomar in</dd>
+    <dt>W A S D, Q E</dt><dd>Flytta och vrid</dd>
+    <dt>F</dt><dd>Flyg fritt med mus och WASD. Shift ger fart</dd>
+    <dt>Pil ner / upp</dt><dd>Våningar i en dungeon. Zooma ut för att lämna den</dd>
+    <dt>Esc</dt><dd>Tillbaka till hela världen</dd>
+  </dl>
 </div>
 
-<!-- intro -->
-<div id="intro">
-  <h1>NORRATH ATLAS</h1>
-  <h2>Hela Project 1999-världen i 3D</h2>
-  <p>Alla zoner från Classic, Kunark och Velious, hopsydda vid sina zonlinjer till en enda sammanhängande
-     värld. Zooma från hela Norrath ner till en druidring. Kartgeometrin kommer från Brewalls kartfiler,
-     zonlinjerna från EQEmu/PEQ och zoninformationen från Project 1999-wikin.</p>
-  <button id="enterbtn">Enter Norrath</button>
-  <div id="introstatus">Laddar zondata…</div>
-</div>
+<div id="intro"><h1>Norrath</h1><p id="status">Startar …</p></div>
 
-<script type="importmap">
-{
-  "imports": {
-    "three": "../vendor/three/build/three.module.js",
-    "three/addons/": "../vendor/three/examples/jsm/"
-  }
-}
-</script>
+<script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js" } }</script>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>

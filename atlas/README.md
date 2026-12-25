@@ -1,69 +1,54 @@
-# Norrath Atlas
+# Norrath
 
-Hela **Project 1999**-världen (Classic, Ruins of Kunark, Scars of Velious) som en enda sammanhängande
-3D-karta i Three.js. Zooma steglöst från hela Norrath ner till en druidring. Ingen byggkedja — allt är
-statiska filer.
+Hela Project 1999-världen som ett enda landskap i webbläsaren. Zooma från alla fem kontinenterna ner till
+grässtråna, gå ner i dungeons våning för våning och kliv genom portalerna till planen.
 
 ## Starta
 
-Dubbelklicka på **`Starta Norrath Atlas.bat`** i repots rot (kräver Python), eller kör valfri statisk
-webbserver i repots rot och öppna `http://localhost:8139/atlas/`. Sidan måste serveras över http.
+1. Kör **`Bygg Norrath.bat`** en gång. Den läser din EverQuest-installation och skapar `atlas/world/`
+   (cirka 300 MB, några minuter). Kräver Node 22 eller senare och Google Chrome.
+   Ligger spelet någon annanstans: `node atlas/tools/eq/build.mjs "D:/Spel/EverQuest"`.
+2. Kör **`Starta Norrath Atlas.bat`** (kräver Python) och öppna `http://localhost:8139/atlas/`.
 
-## Hur världen är byggd
+`atlas/world/` innehåller modeller och texturer ur spelklienten. De tillhör Daybreak, ligger därför utanför
+git och ska inte publiceras eller delas.
 
-- **Geografin kommer från zonlinjerna.** Varje zonlinje säger att punkten (x, y) i zon A är samma plats
-  som (x', y') i zon B. Med en förskjutning per zon blir det ett minsta-kvadrat-problem som löses i
-  `tools/layout_solver.py`; kontinenterna (separata komponenter som bara hänger ihop via båtar) placeras
-  sedan i förhållande till varandra i `tools/world_layout.py`. Dungeons hamnar under sina ingångar, planen
-  svävar ovanför sina portaler.
-- **Zonerna ritas med sin riktiga kartgeometri** (Brewalls kartfiler): svarta linjer blir låga murar,
-  bruna linjer stigar, blå linjer vatten, resten tunna band i sin kartfärg. Under ligger en terräng som
-  anpassats till kartans höjdvärden, färgad efter biom, med skog/stenar/kaktusar utströdda där kartan är tom.
-- **Landmärken** kommer från kartfilernas platsetiketter: druidringar blir stencirklar, läger tält med eld,
-  torn torn, butiker hus, zonlinjer glödande portaler osv. Etiketterna visas närmast kamerans fokus.
-- **Kontinentsockel**: ett lågt landmassemesh fyller ut mellan zonerna så varje kontinent blir en ö med kust.
-- **Lager**: ytan (städer, utomhuszoner, planen i skyn), Underjord 1 (dungeons med ingång från ytan) och
-  Underjord 2 (dungeons under dungeons, t.ex. Lower Guk, Sol B). I underjorden visas ytan som en skugga.
-
-## Kontroller
+## Styrning
 
 | Inmatning | Funktion |
 |---|---|
-| Scroll | Zooma mot muspekaren |
-| Vänster mus | Rotera |
-| Höger mus | Panorera |
-| Klick | Zon- eller landmärkesinfo; klick på en zonlinje-portal följer den |
-| Dubbelklick | Zooma ner på zonen |
-| **Pil ner / upp** | Byt lager (underjord / ytan) |
-| **F** | Flygläge: WASD flyger, Q/E ner/upp, Shift snabbare, mus tittar |
-| **L** | Visa/dölj etiketter |
-| **Esc** | Hela världen |
-| **/** | Sök zon |
+| Scrolla | Zooma mot muspekaren |
+| Dra / högerdra | Flytta / vrid och luta |
+| Klick, dubbelklick | Zoninfo, zooma in |
+| W A S D, Q E | Flytta och vrid |
+| F | Flyg fritt |
+| Pil ner / upp | Gå ner i närmaste dungeon, byt våning |
+| L, M, N, H, / | Namn, moln, norr upp, hjälp, sök |
+| Esc | Hela världen |
 
-Adressraden speglar läget (`#z/gfaydark`, `#c/kunark`), så länkar går att dela.
+`#gfaydark` i adressen öppnar en zon direkt. `?q=0`, `1` eller `2` väljer grafikkvalitet och `?t=18.5` klockslag.
 
-## Data och källor
+## Hur världen byggs (`tools/eq/`)
 
-| Fil | Innehåll | Källa |
-|---|---|---|
-| `data/maps/*.bin` + `*.json` | Kartlinjer (x, y, z, färg) och etiketter per zon | Brewalls kartfiler via [devin-hart/nox-maps](https://github.com/devin-hart/nox-maps) (P99-urval; Nektulos och Lavastorm i originalversion) |
-| `data/zone_graph.json` | Zonlinjer med koordinater på båda sidor (PEQ `zone_points`) | [solenum/Everparser](https://github.com/solenum/Everparser) |
-| `data/wiki_zones.json` | Nivåer, ZEM, succor, angränsande zoner, beskrivning, platser | [wiki.project1999.com](https://wiki.project1999.com) (MediaWiki-API) |
-| `data/zones.json` | Sammanställd zontabell, kopplingar, världsplacering (`off`, `level`), wiki-fält | byggs av `tools/build_data.py` |
+| Steg | Vad det gör |
+|---|---|
+| `s3d.mjs`, `image.mjs` | Läser klientens arkiv (`.s3d`), zonfiler (`.wld`) och texturer |
+| `classify.mjs` | Avgör vad varje textur är (gräs, väg, klippa, vatten, byggnad) och vilken växt varje objekt är |
+| `zones.mjs` | Rastrerar varje zons mark med spelets egna höjder och färger, 8 fot per ruta |
+| `layout.mjs` | Placerar zonerna: zonlinjer drar ihop, landmassor knuffar isär, havet hamnar på samma nivå |
+| `compose.mjs` | Ett höjdfält för allt. Marken mellan zonerna är påhittad och eroderad |
+| `tiles.mjs` | Terrängplattor i åtta nivåer, sjöar och alla träd |
+| `structs.mjs`, `webp.mjs` | Städer, byggnader, dungeons och plan |
+| `labels.mjs` | Platsnamn och zonutgångar |
 
-Bygg om `zones.json` med:
+**Exakt från spelet:** terräng, vägar, vatten, byggnader, dungeons och var varje träd står.
+**Utbytt:** träden, gräset och markens ytstruktur är moderna.
+**Påhittat:** landet mellan zonerna och avstånden mellan kontinenterna.
 
-```
-python -I tools/build_data.py data/zone_graph.json data/wiki_zones.json
-```
+## Källor
 
-Koordinatkonvention: kartfilernas `x` är öst, `y` är syd (= `-Y` i spelets `/loc`), `z` är höjd.
-I scenen är X = öst, Y = upp, Z = syd (1 enhet = 10 EQ-fot), så norr är uppåt på skärmen.
-
-## Kända begränsningar
-
-- EQ:s zoner passar inte ihop perfekt; hopsömnaden har restfel på upp till ~4 500 EQ-fot
-  (t.ex. Eastern Wastes–Iceclad, Dreadlands–Burning Woods). Överlappande zoner löses genom att den zon
-  vars egen kartgeometri ligger närmast får äga marken.
-- Båtrutter saknar geometri; haven mellan kontinenterna är placerade för hand.
-- Freeport, Commonlands med flera använder dagens Live-kartor, eftersom P99-versionerna saknas i kartpaketet.
+- Terräng och modeller: den egna EverQuest-klienten.
+- Zonlinjer: EQEmu/PEQ via [solenum/Everparser](https://github.com/solenum/Everparser).
+- Platsnamn: Brewalls kartor via [devin-hart/nox-maps](https://github.com/devin-hart/nox-maps).
+- Zoninfo: [wiki.project1999.com](https://wiki.project1999.com).
+- Mark, bark och löv i `tex/`: [Poly Haven](https://polyhaven.com), CC0.

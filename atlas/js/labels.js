@@ -1,59 +1,19 @@
+// Names on the map as DOM elements: placed by priority, never overlapping, fading with zoom.
 import * as THREE from 'three';
-
-const registry = [];
-let viewportH = Math.max(window.innerHeight, 400);
-
-/** Text sprite with constant on-screen size. px = text height in CSS pixels. */
-export function makeLabel(text, { px = 16, color = '#e8d59a', outline = '#000', bg = null, font = 'Georgia, serif', bold = false, maxWidth = 420 } = {}) {
-  const dpr = 2;
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  const fontSpec = `${bold ? 'bold ' : ''}${px * dpr}px ${font}`;
-  ctx.font = fontSpec;
-  let w = Math.ceil(ctx.measureText(text).width) + 8 * dpr;
-  if (w > maxWidth * dpr) { // shorten
-    while (text.length > 4 && ctx.measureText(text + '…').width + 8 * dpr > maxWidth * dpr) text = text.slice(0, -1);
-    text += '…'; w = Math.ceil(ctx.measureText(text).width) + 8 * dpr;
-  }
-  const h = Math.ceil(px * dpr * 1.5);
-  canvas.width = w; canvas.height = h;
-  ctx.font = fontSpec; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-  if (bg) { ctx.fillStyle = bg; roundRect(ctx, 0, 0, w, h, 6 * dpr); ctx.fill(); }
-  ctx.lineWidth = 4 * dpr; ctx.strokeStyle = outline; ctx.lineJoin = 'round';
-  ctx.strokeText(text, w / 2, h / 2);
-  ctx.fillStyle = color; ctx.fillText(text, w / 2, h / 2);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  const mat = new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true });
-  const spr = new THREE.Sprite(mat);
-  spr.userData.labelPx = { w: w / dpr, h: h / dpr };
-  spr.renderOrder = 10;
-  registry.push(spr);
-  applyScale(spr);
-  return spr;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-
-function applyScale(spr) {
-  // with sizeAttenuation=false, a scale of 1 spans roughly the visible height at distance 1 (fov 50 => 0.93)
-  const k = 0.93 / viewportH;
-  const { w, h } = spr.userData.labelPx;
-  const s = spr.userData.labelScale || 1;
-  spr.scale.set(w * k * s, h * k * s, 1);
-}
-
-export function setLabelScale(spr, s) { spr.userData.labelScale = s; applyScale(spr); }
-
-export function onResizeLabels() {
-  viewportH = Math.max(window.innerHeight, 400);
-  for (const s of registry) applyScale(s);
-}
-
-export function disposeLabel(spr) {
-  const i = registry.indexOf(spr); if (i >= 0) registry.splice(i, 1);
-  spr.material.map.dispose(); spr.material.dispose();
+const CONT = { antonica: 'Antonica', odus: 'Odus', faydwer: 'Faydwer', kunark: 'Kunark', velious: 'Velious' };
+export class Labels {
+  constructor(root, J, zones, wzones, height) { this.root = root; this.height = height; this.on = true; this.items = []; this.pool = []; const v = new THREE.Vector3(); const add = (o) => { this.items.push(o); return o; };
+    const box = {}; for (const s in zones) { const w = wzones[s]; if (!w || w.kind !== 'surface' || w.city) continue; const z = zones[s]; const c = z.cont; (box[c] ||= []).push(s); }
+    this.center = {}; for (const s in zones) { const w = wzones[s], b = zones[s].bounds; if (!w || !b) continue; this.center[s] = [(b[0] + b[3]) / 2 + w.off[0], (b[1] + b[4]) / 2 + w.off[1], Math.max(b[3] - b[0], b[4] - b[1])]; }
+    for (const c in CONT) { const l = box[c] || []; let x = 0, z = 0, n = 0; for (const s of l) { const q = this.center[s]; x += q[0] * q[2]; z += q[1] * q[2]; n += q[2]; } if (n) add({ t: CONT[c], cls: 'cont', x: x / n, z: z / n, y: 0, lo: 26000, hi: 1e9, pr: 100, world: true }); }
+    for (const [t, x, z] of [['Ocean of Tears', 10], ['Timorous Deep', 10], ['Iceclad Ocean', 10]].map(([t]) => { const s = Object.keys(zones).find((k) => zones[k].long === t); const q = this.center[s]; return [t, q[0], q[1], s]; })) add({ t, cls: 'sea', x, z, y: 0, lo: 5000, hi: 90000, pr: 40, world: true });
+    for (const s in zones) { const w = wzones[s], q = this.center[s], z = zones[s]; if (!w || !q || w.kind !== 'surface') continue; add({ t: z.long, sub: z.levels ? 'nivå ' + z.levels : '', cls: w.city ? 'city' : 'zone', zone: s, x: q[0], z: q[1], y: null, lo: w.city ? 700 : q[2] * 0.42, hi: w.city ? 17000 : 64000, pr: w.city ? 34 : 50 + q[2] / 2000, world: true }); }
+    for (const e of J.exits) { const a = wzones[e.a], b = wzones[e.b]; if (!a || !b) continue; if (a.kind === 'under' || a.kind === 'plane') { add({ t: zones[e.b].long, cls: 'exit', ex: e, in: e.a, x: e.x, y: e.y + 12, z: e.z, lo: 0, hi: 1e9, pr: 30 }); continue; } const down = b.kind === 'under', pl = b.kind === 'plane', boat = e.k === 'boat'; if (pl && e.b === 'airplane') continue; add({ t: zones[e.b].long, cls: down ? 'down' : pl ? 'portal' : boat ? 'boat' : 'exit', ex: e, x: e.x, y: null, off: pl ? 90 : 26, z: e.z, lo: 0, hi: down ? 9000 : pl ? 24000 : 3200, pr: pl ? 46 : down ? 32 : 24, world: true }); }
+    { const q = this.center.airplane; if (q) add({ t: 'Plane of Sky', cls: 'portal', zone: 'airplane', x: q[0], z: q[1], y: 9900, lo: 2500, hi: 60000, pr: 47, world: true, sky: true }); }
+    for (const [t, x, y, z, k, p, s] of J.places) { const under = wzones[s].kind === 'under' || wzones[s].kind === 'plane'; add({ t, cls: 'place ' + k, x, y: under ? y + 6 : null, off: 16, z, in: under ? s : null, lo: 0, hi: under ? 1600 : p >= 5 ? 4200 : p >= 4 ? 3200 : p >= 3 ? 2300 : 1100, pr: p + (under ? 5 : 3), world: !under }); }
+    this.v = v; }
+  el(i) { let e = this.pool[i]; if (!e) { e = document.createElement('div'); e.className = 'lb'; this.root.append(e); this.pool[i] = e; e.addEventListener('click', (q) => { q.stopPropagation(); this.onClick?.(e.item); }); e.addEventListener('wheel', (q) => { this.onWheel?.(q); }, { passive: true }); } return e; }
+  update(cam, D, only, clip) { if (!this.on) { for (const e of this.pool) e.style.display = 'none'; return; } const W = innerWidth, H = innerHeight, v = this.v, c = cam.position; const cand = []; for (const it of this.items) { if (only ? !it.in || !only.has(it.in) : !it.world) continue; const far = it.cls === 'cont' || it.cls === 'zone' || it.cls === 'city' || it.cls === 'sea'; const y = it.y ?? Math.max(0, this.height(it.x, it.z)) + (it.off || 0); if (only && it.y > clip + 20) continue; const d = far ? D : Math.hypot(it.x - c.x, y - c.y, it.z - c.z); if (d < it.lo * 0.8 || d > it.hi) continue; if (far && it.cls !== 'cont' && Math.hypot(it.x - c.x, it.z - c.z) > 5000 + D * 2.6) continue; v.set(it.x, y, it.z).project(cam); if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) continue; const a = Math.min(1, (it.hi - d) / (it.hi * 0.16)) * (it.lo ? Math.min(1, (d - it.lo * 0.8) / (it.lo * 0.25)) : 1); if (a < 0.04) continue; cand.push([it.pr * 1000 - d / 100, it, (v.x + 1) / 2 * W, (1 - v.y) / 2 * H, a]); }
+    cand.sort((a, b) => b[0] - a[0]); const placed = []; let n = 0; for (const [, it, x, y, a] of cand) { if (n >= 64) break; const w = (it.w ??= this._w(it)) / 2 + 5, h = it.cls === 'cont' ? 24 : it.sub && it.cls === 'zone' ? 18 : 12; let hit = y < 58 || y > H - 40; for (const p of placed) if (Math.abs(p[0] - x) < p[2] + w && Math.abs(p[1] - y) < p[3] + h) { hit = true; break; } if (hit) continue; placed.push([x, y, w, h]); const e = this.el(n++); if (e.item !== it) { e.item = it; e.className = 'lb ' + it.cls + (it.ex || it.zone ? ' hot' : ''); e.innerHTML = `<b></b>${it.sub && it.cls === 'zone' ? '<i></i>' : ''}`; e.firstChild.textContent = it.t; if (e.children[1]) e.children[1].textContent = it.sub; } e.style.display = ''; e.style.opacity = a.toFixed(2); e.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } for (let i = n; i < this.pool.length; i++) this.pool[i].style.display = 'none'; }
+  _w(it) { const k = { cont: 25, zone: 9.2, city: 8, sea: 10 }[it.cls] || 7; return it.t.length * k + (it.ex ? 18 : 12); }
 }

@@ -5,9 +5,9 @@ Du utforskar skogen som **Abac**, en male wood elf bard.
 
 ## Norrath Atlas
 
-I mappen **`atlas/`** finns en interaktiv 3D-karta över alla Project 1999-zoner
-(Classic, Kunark, Velious) med riktig kartgeometri, zonlinjer och wiki-info.
-Starta med **`Starta Norrath Atlas.bat`** och se `atlas/README.md`.
+I mappen **`atlas/`** finns hela Project 1999-världen som ett enda 3D-landskap, från rymden ner till
+grässtråna. Kör **`Bygg Norrath.bat`** en gång (läser din EverQuest-installation) och sedan
+**`Starta Norrath Atlas.bat`**. Mer i `atlas/README.md`.
 
 ## Starta
 

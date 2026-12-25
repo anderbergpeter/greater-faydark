@@ -1,3 +1,6 @@
 node_modules/
 .claude/
 __pycache__/
+
+# Norrath: byggs lokalt ur den egna EverQuest-installationen (Daybreaks material, ska inte delas)
+atlas/world/

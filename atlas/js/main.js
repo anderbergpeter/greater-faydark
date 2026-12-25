@@ -1,305 +1,66 @@
+// Norrath Atlas: the whole of Project 1999 as one landscape, from orbit down to the grass.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadZones, zones, zone, toLoc } from './data.js';
-import { World, S } from './world.js';
+import { U, setTime, makeNoise, makeWaves, Shadows, Post, mat } from './gfx.js';
+import { Terrain } from './terrain.js';
+import { makeSky, makeClouds, makeOcean, makeLakes } from './sky.js';
+import { Plants } from './plants.js';
+import { Structs } from './structs.js';
+import { Rig } from './camera.js';
+import { Labels } from './labels.js';
 import { UI } from './ui.js';
-import { onResizeLabels } from './labels.js';
 
-class Atlas {
-  constructor() {
-    this.labelsOn = true;
-    this.fly = false;
-    this.keys = new Set();
-    this.clock = new THREE.Clock();
-    this.raycaster = new THREE.Raycaster();
-    this.pointer = new THREE.Vector2();
-    this.pointerPx = { x: 0, y: 0 };
-    this.pointerSeen = false;
-    this.hover = null;
-    this.camAnim = null;
-    this.layer = 0;
-  }
+const BASE = './world/'; const $ = (s) => document.querySelector(s);
+const img = async (u) => createImageBitmap(await (await fetch(u)).blob(), { colorSpaceConversion: 'none' });
+function arrayTex(im, cols, rows, size, srcRow = 0) { const cv = new OffscreenCanvas(size * cols, size), g = cv.getContext('2d', { willReadFrequently: true }); const n = cols * rows, d = new Uint8Array(size * size * 4 * n), means = []; const cw = im.width / cols; for (let r = 0; r < rows; r++) { g.drawImage(im, 0, (srcRow + r) * cw, im.width, cw, 0, 0, size * cols, size); const p = g.getImageData(0, 0, size * cols, size).data; for (let c = 0; c < cols; c++) { const m = [0, 0, 0]; for (let y = 0; y < size; y++) { const s = (y * size * cols + c * size) * 4; d.set(p.subarray(s, s + size * 4), ((r * cols + c) * size + y) * size * 4); if (y % 8 === 0) for (let x = 0; x < size; x += 8) for (let k = 0; k < 3; k++) m[k] += (p[s + x * 4 + k] / 255) ** 2; } means.push(new THREE.Vector3(...m.map((v) => v / (size / 8) ** 2))); } } return { d, n, size, means }; }
+function upload({ d, n, size }, wrap = THREE.RepeatWrapping, aniso = 8) { const t = new THREE.DataArrayTexture(d, size, size, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = wrap; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t; }
 
+class App {
   async init() {
-    const status = document.getElementById('introstatus');
-    status.textContent = 'Laddar zondata…';
-    await loadZones();
-
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    document.getElementById('app').appendChild(this.renderer.domElement);
-
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 400000);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true; this.controls.dampingFactor = 0.1;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
-    this.controls.screenSpacePanning = false;
-    this.controls.zoomToCursor = true;
-    this.controls.minDistance = 2; this.controls.maxDistance = 60000;
-    this.controls.zoomSpeed = 1.4;
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-    this.controls.listenToKeyEvents(window);
-    this.controls.keyPanSpeed = 30;
-
-    this.scene = this._makeScene();
-    this.ui = new UI(this);
-    this.world = new World(this.scene);
-    await this.world.build((d, t, n) => this.ui.progress(d, t, n));
-    status.textContent = `${Object.keys(zones()).length} zoner byggda.`;
-
-    this._wireInput();
-    this.flyWorld(0);
-    this._applyHash();
-    this._updateHint();
-
-    const btn = document.getElementById('enterbtn');
-    btn.disabled = false;
-    btn.onclick = () => { const i = document.getElementById('intro'); i.style.opacity = 0; setTimeout(() => i.remove(), 1000); };
-    this.renderer.setAnimationLoop(() => this._frame());
+    const say = (t) => { $('#status').textContent = t; }; const q = new URLSearchParams(location.search);
+    if (!(await fetch(BASE + 'world.json', { method: 'HEAD' }).catch(() => ({}))).ok) { say('Världsdatan saknas. Kör "Bygg Norrath.bat" en gång först.'); return; }
+    const r = this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: q.has('shot') }); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; $('#view').append(r.domElement); r.domElement.tabIndex = 0;
+    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.PerspectiveCamera(46, 1, 1, 420000); this.shadows = new Shadows(r); this.post = new Post(r); this.quality = +(q.get('q') || localStorage.getItem('nq') || 1); setTime(this.time = +(q.get('t') || 9.2));
+    say('Läser kartan …'); const [W, Z, SI, LB] = await Promise.all([BASE + 'world.json', './data/zones.json', BASE + 's/index.json', BASE + 'labels.json'].map((u) => fetch(u).then((x) => x.json()))); this.W = W; this.Z = Z.zones; for (const z of Object.values(this.Z)) z.edges = []; for (const e of Z.edges) this.Z[e.a]?.edges.push(e); this.exits = LB.exits;
+    say('Målar gräs, sten och löv …'); const [ig, ign, ifo, iba, idp] = await Promise.all(['./tex/ground.webp', './tex/groundn.webp', './tex/foliage.webp', './tex/bark.webp', BASE + 'depth.png'].map(img)); await new Promise((k) => setTimeout(k)); const GR = arrayTex(ig, 4, 2, 1024), GN = arrayTex(ign, 4, 2, 1024); const F = arrayTex(ifo, 4, 2, 512), FA = arrayTex(ifo, 4, 2, 512, 2); for (let i = 0; i < F.d.length; i += 4) F.d[i + 3] = FA.d[i]; this._coverage(F); const BK = arrayTex(iba, 3, 1, 512);
+    U.uNoise.value = makeNoise(); const wave = makeWaves(); const tex = { ground: upload(GR), groundN: upload(GN), means: GR.means, foliage: upload(F, THREE.ClampToEdgeWrapping, 4), bark: upload(BK), wave }; const dt = new THREE.Texture(idp); dt.flipY = false; dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.generateMipmaps = false; dt.needsUpdate = true; r.initTexture(U.uNoise.value);
+    this.sky = makeSky(); this.scene.add(this.sky); this.terrain = new Terrain(this.scene, this.shadows.scene, W, BASE, tex); this.ocean = makeOcean(wave, dt, W.depth); this.scene.add(this.ocean); this.clouds = makeClouds(); this.scene.add(this.clouds);
+    say('Reser städerna …'); this.lakes = await makeLakes(BASE + 'lakes.bin', W.lakes, wave); this.scene.add(this.lakes); this.structs = new Structs(this.scene, this.shadows.scene, BASE, SI, W.zones, tex); this.SI = SI;
+    say('Planterar 130 000 träd …'); this.plants = new Plants(this.scene, this.shadows.scene, r, tex); await this.plants.load(BASE, W);
+    this.rig = new Rig(this.cam, r.domElement, (x, z) => this.terrain.height(x, z)); this.labels = new Labels($('#labels'), LB, this.Z, W.zones, (x, z) => this.terrain.height(x, z)); this.labels.onClick = (i) => this.follow(i); this.labels.onWheel = (e) => this.rig.zoom(THREE.MathUtils.clamp(e.deltaY, -240, 240) * 0.00155, e.clientX, e.clientY); this._portals(); this.ui = new UI(this); this.mode = 'world'; this.only = null; this.focus = new THREE.Vector3(); this.clock = new THREE.Clock(); this.ft = 16; this.fr = new THREE.Frustum(); this.m4 = new THREE.Matrix4();
+    addEventListener('resize', () => this.resize()); this.resize(); r.domElement.addEventListener('click', (e) => { if (this.rig.moved < 5 && !this.rig.free) this.clickAt(e.clientX, e.clientY); }); r.domElement.addEventListener('dblclick', (e) => { const p = this.rig.pick(e.clientX, e.clientY); if (p) this.rig.fly(p.x, p.z, Math.max(this.rig.min * 2, this.rig.gD * 0.28), { dur: 1.3 }); }); this.home(0); this.fromHash();
+    for (let i = 0; i < 400 && (this.terrain.tiles.size < 24 || this.terrain.pending.size > 6); i++) { this.rig.update(0.016); this._frustum(); this.terrain.update(this.cam, this.fr); say(`Formar landet … ${this.terrain.tiles.size}`); await new Promise((k) => setTimeout(k, 25)); }
+    $('#intro').classList.add('gone'); setTimeout(() => $('#intro')?.remove(), 1600); r.setAnimationLoop(() => this.frame()); this.ready = true;
   }
-
-  _makeScene() {
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0a1a2a');
-    const hemi = new THREE.HemisphereLight('#bcd4f0', '#3a3020', 0.8); scene.add(hemi);
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.0); sun.position.set(-0.5, 1, 0.4).multiplyScalar(1000); scene.add(sun);
-    const fill = new THREE.DirectionalLight('#8fb0e0', 0.5); fill.position.set(1000, 600, -800); scene.add(fill);
-    // stars
-    const sg = new THREE.BufferGeometry(); const sp = [];
-    for (let i = 0; i < 1600; i++) { const v = new THREE.Vector3().randomDirection(); if (v.y < 0.03) v.y = Math.abs(v.y) + 0.03; sp.push(v.multiplyScalar(300000)); }
-    sg.setFromPoints(sp);
-    scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 400, sizeAttenuation: true })));
-    return scene;
-  }
-
-  // ---------- camera moves ----------
-  _flyTo(pos, target, seconds = 1.4) {
-    if (seconds <= 0) { this.camera.position.copy(pos); this.controls.target.copy(target); this.controls.update(); this.camAnim = null; return; }
-    this.camAnim = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: pos.clone(), t1: target.clone(), t: 0, dur: seconds };
-  }
-  flyWorld(seconds = 1.6) {
-    // everything from above, looking north
-    const box = this.world.surfaceBox();
-    const c = box.getCenter(new THREE.Vector3()); c.y = 0;
-    const size = box.getSize(new THREE.Vector3());
-    const aspect = this.camera.aspect > 0.2 && isFinite(this.camera.aspect) ? this.camera.aspect : 1.6;
-    const d = Math.max(size.x / aspect, size.z) * 1.05;
-    this._flyTo(new THREE.Vector3(c.x, d * 0.95, c.z + d * 0.5), c, seconds);
-    this.ui.setCrumbs(null); this.ui.hidePanel(); this._selected = null;
-    location.hash = '';
-  }
-  flyContinent(cont) {
-    const Z = Object.values(zones()).filter((z) => z.cont === cont && z.level === 0);
-    const box = new THREE.Box3();
-    for (const z of Z) { const c = this.world.zoneCenterWorld(z.short); const e = this.world.zoneExtent(z.short) / 2; box.expandByPoint(c.clone().addScalar(e)); box.expandByPoint(c.clone().subScalar(e)); }
-    const c = box.getCenter(new THREE.Vector3()); c.y = 0; const size = box.getSize(new THREE.Vector3()); const d = Math.max(size.x, size.z) * 0.9;
-    this._flyTo(new THREE.Vector3(c.x, d * 0.8, c.z + d * 0.55), c, 1.6);
-    location.hash = `#c/${cont}`;
-  }
-  /** how = overview (whole zone) | close (landmark level) */
-  flyToZone(short, how = 'overview', seconds = 1.6) {
-    const z = zone(short); if (!z) return;
-    if (z.depth > 0 && this.layer !== z.depth) this.setLayer(z.depth);
-    else if (z.depth <= 0 && this.layer !== 0) this.setLayer(0);
-    const c = this.world.zoneCenterWorld(short); const ext = this.world.zoneExtent(short);
-    const d = how === 'close' ? Math.max(40, ext * 0.25) : ext * 1.1 + 60;
-    this._flyTo(new THREE.Vector3(c.x, c.y + d * 0.85, c.z + d * 0.6), c, seconds);
-    location.hash = `#z/${short}`;
-  }
-  flyToEdge(e) {
-    if (!e) return;
-    const z = zone(e.a); const g = this.world.zoneGroups.get(e.a); if (!g) return;
-    const p = new THREE.Vector3(e.ax / S, 0, e.ay / S); p.y = g.userData.hAt(p.x, p.z) + 1; g.localToWorld(p);
-    const t = zone(e.b);
-    if (t && t.depth !== z.depth) { this.selectZone(e.b); this.flyToZone(e.b, 'overview'); return; }
-    this._flyTo(new THREE.Vector3(p.x, p.y + 90, p.z + 70), p, 1.4);
-  }
-
-  selectZone(short, fly = false) {
-    const z = zone(short); if (!z) return;
-    this._selected = short;
-    this.ui.showZone(z); this.ui.setCrumbs(z);
-    if (fly) this.flyToZone(short, 'overview');
-    else location.hash = `#z/${short}`;
-  }
-
-  _applyHash() {
-    const h = location.hash.replace(/^#/, ''); const [kind, arg] = h.split('/');
-    if (kind === 'z' && zone(arg)) { this.selectZone(arg); this.flyToZone(arg, 'overview', 0); }
-    else if (kind === 'c' && arg) this.flyContinent(arg);
-  }
-
-  // ---------- layers ----------
-  setLayer(l) {
-    l = Math.max(0, Math.min(this.world.maxDepth, l));
-    if (l === this.layer) return;
-    // follow the layer down/up so the view stays centred on what is now shown
-    const dy = -90 * (l - this.layer);
-    if (this.camAnim) { this.camAnim.p1.y += dy; this.camAnim.t1.y += dy; }
-    else this._flyTo(this.camera.position.clone().add(new THREE.Vector3(0, dy, 0)), this.controls.target.clone().add(new THREE.Vector3(0, dy, 0)), 0.8);
-    this.layer = l;
-    this.world.setLayer(l);
-    document.querySelectorAll('#layers .tb').forEach((b) => b.classList.toggle('active', +b.dataset.layer === l));
-    this._updateHint();
-  }
-
-  // ---------- input ----------
-  _wireInput() {
-    const el = this.renderer.domElement;
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight); onResizeLabels();
-    });
-    el.addEventListener('pointermove', (ev) => {
-      this.pointerPx = { x: ev.clientX, y: ev.clientY }; this.pointerSeen = true;
-      this.pointer.set((ev.clientX / window.innerWidth) * 2 - 1, -(ev.clientY / window.innerHeight) * 2 + 1);
-      if (this.fly && document.pointerLockElement === el) this._flyLook(ev.movementX, ev.movementY);
-    });
-    let downAt = null;
-    el.addEventListener('pointerdown', (ev) => { downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; });
-    el.addEventListener('pointerup', (ev) => {
-      if (!downAt) return;
-      const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y), quick = performance.now() - downAt.t < 400;
-      downAt = null;
-      if (moved < 5 && quick && ev.button === 0) this._click();
-    });
-    el.addEventListener('dblclick', () => { if (this.hover?.zone) this.flyToZone(this.hover.zone, 'close'); });
-    window.addEventListener('keydown', (ev) => {
-      if (ev.target.tagName === 'INPUT') return;
-      this.keys.add(ev.code);
-      if (ev.code === 'KeyF') this.toggleFly();
-      if (ev.code === 'KeyL') this.toggleLabels();
-      if (ev.code === 'ArrowDown' && !this.fly) { ev.preventDefault(); this.setLayer(this.layer + 1); }
-      if (ev.code === 'ArrowUp' && !this.fly) { ev.preventDefault(); this.setLayer(this.layer - 1); }
-      if (ev.code === 'Escape') { if (this.fly) this.toggleFly(); else this.flyWorld(); }
-      if (ev.code === 'Slash') { ev.preventDefault(); document.getElementById('searchbox').focus(); }
-    });
-    window.addEventListener('keyup', (ev) => this.keys.delete(ev.code));
-    document.getElementById('btn-world').onclick = () => this.flyWorld();
-    document.getElementById('btn-fly').onclick = () => this.toggleFly();
-    document.getElementById('btn-labels').onclick = () => this.toggleLabels();
-    document.querySelectorAll('#layers .tb').forEach((b) => b.onclick = () => this.setLayer(+b.dataset.layer));
-    document.querySelectorAll('#expfilter input').forEach((cb) => cb.addEventListener('change', () => {
-      const on = [...document.querySelectorAll('#expfilter input')].map((c) => c.checked);
-      for (const [short, g] of this.world.zoneGroups) g.userData.expHidden = !on[zone(short).exp];
-      this.world.setLayer(this.layer);
-      for (const [short, g] of this.world.zoneGroups) if (g.userData.expHidden) g.visible = false;
-    }));
-    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== el && this.fly) this._setFly(false); });
-  }
-
-  _click() {
-    if (!this.hover) return;
-    if (this.hover.landmark) {
-      const lm = this.hover.landmark;
-      if (lm.kind === 'zoneline') { // find the edge for this zone line and follow it
-        const e = zone(lm.zone).edges.find((x) => Math.hypot(x.ax - lm.x, x.ay - lm.z) < 120) || null;
-        if (e) { this.selectZone(e.b); this.flyToEdge({ ...e, a: e.b, b: e.a, ax: e.bx ?? e.ax, ay: e.by ?? e.ay }); return; }
-      }
-      this.selectZone(lm.zone);
-      return;
-    }
-    if (this.hover.zone) this.selectZone(this.hover.zone);
-  }
-
-  _pick() {
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    let next = null;
-    const lm = this.raycaster.intersectObjects(this.world.landmarkPick.filter((o) => o.parent?.parent?.visible && o.parent.parent.parent?.visible), false)[0];
-    if (lm) next = { landmark: lm.object.userData.landmark, zone: lm.object.userData.landmark.zone };
-    else {
-      const hit = this.raycaster.intersectObjects(this.world.terrainPick.filter((o) => o.parent.visible && !o.parent.userData.ghost), false)[0];
-      if (hit) next = { zone: hit.object.userData.zone, point: hit.point };
-    }
-    this.hover = next;
-    if (next?.landmark) {
-      const z = zone(next.zone), l = next.landmark;
-      const what = l.kind === 'zoneline' ? 'Zonlinje' : 'Landmärke';
-      this.ui.showTip(`<b>${l.text.replace(/^to /i, '→ ')}</b><div class="m">${what} i ${z.long} · loc ${toLoc(l.x, l.z)}${l.kind === 'zoneline' ? ' · klicka för att följa' : ''}</div>`, this.pointerPx.x, this.pointerPx.y);
-    } else if (next?.zone) {
-      this.ui.showTip(this.ui.zoneTip(zone(next.zone)), this.pointerPx.x, this.pointerPx.y);
-    } else this.ui.hideTip();
-    this.renderer.domElement.style.cursor = next ? 'pointer' : '';
-  }
-
-  // ---------- fly mode ----------
-  toggleFly() { this._setFly(!this.fly); }
-  _setFly(on) {
-    this.fly = on;
-    document.getElementById('btn-fly').classList.toggle('active', on);
-    this.controls.enabled = !on;
-    const el = this.renderer.domElement;
-    if (on) {
-      el.requestPointerLock?.();
-      const d = this.controls.target.clone().sub(this.camera.position);
-      this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.asin(Math.max(-1, Math.min(1, d.normalize().y)));
-      this.camAnim = null;
-    } else {
-      if (document.pointerLockElement === el) document.exitPointerLock();
-      const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
-      const h = Math.max(5, this.camera.position.y - this.world.heightAtWorld(this.camera.position.x, this.camera.position.z));
-      this.controls.target.copy(this.camera.position).add(dir.multiplyScalar(h * 1.5)); this.controls.update();
-    }
-    this._updateHint();
-  }
-  _flyLook(dx, dy) { this.yaw -= dx * 0.0022; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * 0.0022)); }
-  _flyStep(dt) {
-    const p = this.camera.position;
-    const ground = this.world.heightAtWorld(p.x, p.z);
-    const h = Math.max(3, p.y - ground);
-    const speed = (h * 1.2 + 6) * (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 3 : 1) * dt;
-    const fwd = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) p.addScaledVector(fwd, speed);
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(fwd, -speed);
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) p.addScaledVector(right, -speed);
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) p.addScaledVector(right, speed);
-    if (this.keys.has('KeyE') || this.keys.has('Space')) p.y += speed;
-    if (this.keys.has('KeyQ') || this.keys.has('KeyC')) p.y -= speed;
-    const floor = this.layer === 0 ? this.world.heightAtWorld(p.x, p.z) + 1.5 : -1e9;
-    if (p.y < floor) p.y = floor;
-    this.camera.lookAt(p.clone().add(fwd));
-    this.controls.target.copy(p).add(fwd.multiplyScalar(Math.max(h, 20)));
-  }
-
-  toggleLabels() {
-    this.labelsOn = !this.labelsOn;
-    document.getElementById('btn-labels').classList.toggle('active', this.labelsOn);
-    this.world.setLabelsVisible(this.labelsOn);
-  }
-
-  _updateHint() {
-    const h = document.getElementById('hint');
-    if (this.fly) h.textContent = 'Flygläge: WASD flyg · Q/E ner/upp · Shift snabbare · mus titta · F eller Esc avslutar';
-    else if (this.layer > 0) h.textContent = `Underjord ${this.layer}: ytan visas som skugga · pil upp för ytan · scroll zooma · klicka på en dungeon för info`;
-    else h.textContent = 'Scroll: zooma mot muspekaren · Vänster mus: rotera · Höger mus: panorera · Klicka på en zon eller ett landmärke · Dubbelklick: zooma ner · Pil ner: underjorden · F: flyg';
-  }
-
-  // ---------- frame ----------
-  _frame() {
-    const dt = Math.min(this.clock.getDelta(), 0.1);
-    if (this.camAnim) {
-      const a = this.camAnim; a.t += dt;
-      const k = Math.min(1, a.t / a.dur), s = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-      this.camera.position.lerpVectors(a.p0, a.p1, s); this.controls.target.lerpVectors(a.t0, a.t1, s);
-      if (k >= 1) this.camAnim = null;
-    }
-    if (this.fly) this._flyStep(dt);
-    else {
-      this.controls.update();
-      // never let the orbit camera dive under the ground
-      const floor = this.layer === 0 ? this.world.heightAtWorld(this.camera.position.x, this.camera.position.z) + 1.2 : -1e9;
-      if (this.camera.position.y < floor) this.camera.position.y = floor;
-    }
-    if (this.pointerSeen && !this.fly && (this._fc = (this._fc || 0) + 1) % 2 === 0) this._pick();
-    this.world.update(dt, this.camera, this.controls.target);
-    this.renderer.render(this.scene, this.camera);
-  }
+  // sharpen alpha so thin leaves survive in the smaller mip levels
+  _coverage(F) { for (let i = 3; i < F.d.length; i += 4) F.d[i] = Math.min(255, F.d[i] * 1.12); }
+  resize() { const w = innerWidth, h = innerHeight; const pr = Math.min(devicePixelRatio, 2) * [0.7, 1, 1][this.quality]; const cap = Math.min(1, Math.sqrt([1.9e6, 3.7e6, 7.5e6][this.quality] / (w * h * pr * pr))); this.pr = pr * cap; this.r.setPixelRatio(1); this.r.setSize(Math.round(w * this.pr), Math.round(h * this.pr), false); this.post.resize(Math.round(w * this.pr), Math.round(h * this.pr), [0, 4, 4][this.quality]); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); U.uPx.value = h * this.pr; if (this.plants) { this.plants.meshDist = [420, 760, 1050][this.quality]; this.plants.grassR = [90, 150, 170][this.quality]; this.plants.density = [0.6, 1, 1][this.quality]; this.plants.last.x = 1e9; } }
+  setQuality(q) { this.quality = q; try { localStorage.setItem('nq', q); } catch {} this.resize(); }
+  setHour(h) { this.time = h; setTime(h); this.shadows.ready = false; }
+  // glowing gateways to the planes
+  _portals() { const g = new THREE.Group(); this.portalMat = mat({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color() } }, vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec2 vUv; varying vec3 vW; uniform vec3 uC; void main(){ float n=texture2D(uNoise,vec2(vUv.x*2.+uTime*.03,vUv.y*.6-uTime*.07)).r; float a=pow(1.-vUv.y,1.8)*(.35+n*1.1); gl_FragColor=vec4(uC*a*1.6,1.); }' }); const col = { fearplane: 0xff5a2a, hateplane: 0xc02a5a, growthplane: 0x5ae06a, mischiefplane: 0xb07aff }; for (const e of this.exits) { if (!col[e.b] || this.W.zones[e.a].kind === 'under') continue; const m = this.portalMat.clone(); m.uniforms = { ...U, uC: { value: new THREE.Color(col[e.b]) } }; const c = new THREE.Mesh(new THREE.CylinderGeometry(26, 34, 900, 40, 1, true), m); c.position.set(e.x, 0, e.z); c.userData.h = 450; g.add(c); } this.portals = g; this.scene.add(g); }
+  home(dur) { if (this.mode !== 'world') return this.leave(true); this.ground(); this.rig.fly(-3500, 1500, innerWidth / innerHeight > 1.4 ? 118000 : 134000, { yaw: 0, tilt: 0.62, dur }); location.hash = ''; this.ui?.hide(); }
+  continent(c) { const l = Object.keys(this.Z).filter((s) => this.Z[s].cont === c && this.W.zones[s]?.kind === 'surface'); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const s of l) { const q = this.labels.center[s]; a = Math.min(a, q[0] - q[2] / 2); x = Math.max(x, q[0] + q[2] / 2); b = Math.min(b, q[1] - q[2] / 2); y = Math.max(y, q[1] + q[2] / 2); } this.world(() => this.rig.fly((a + x) / 2, (b + y) / 2, Math.max((x - a) / this.cam.aspect, y - b) * 1.15 + 3000, { yaw: 0, tilt: 0.6 })); }
+  // Plane of Sky hangs in the real sky: orbit it at its own height with the world below
+  toSky() { const I = this.SI.airplane; this.rig.setFree(false); this.rig.bounds = { min: I.min, max: I.max }; this.rig.floorY = I.floors[0]; this.rig.max = 16000; this.rig.fly((I.min[0] + I.max[0]) / 2, (I.min[2] + I.max[2]) / 2, 4300, { tilt: 0.2, dur: 3 }); this.rig.onLimit = (k) => { if (k > 0) this.ground(); }; }
+  ground() { if (this.mode === 'world' && this.rig.bounds) { this.rig.bounds = null; this.rig.onLimit = null; this.rig.max = 135000; } }
+  world(f) { this.ground(); if (this.mode === 'world') f(); else this.leave().then(f); }
+  go(s, close = false) { const w = this.W.zones[s]; if (!w) return; this.ui.zone(s); location.hash = s; if (w.kind === 'under' || (w.kind === 'plane' && s !== 'airplane')) return this.enter(s); this.world(() => { const q = this.labels.center[s]; if (s === 'airplane') return this.toSky(); this.rig.fly(q[0], q[1], close ? 420 : Math.max(700, q[2] * (w.city ? 0.75 : 0.62)), { tilt: w.city ? 0.42 : 0.44, yaw: 0 }); }); }
+  toExit(e) { const k = this.W.zones[e.a].kind; if (k === 'under' || k === 'plane') return this.enter(e.a, e); this.world(() => this.rig.fly(e.x, e.z, 380, { tilt: 0.52 })); }
+  follow(i) { if (i.ex) { const e = i.ex, b = this.W.zones[e.b]; if (b.kind === 'under' || b.kind === 'plane') { this.ui.zone(e.b); location.hash = e.b; return this.enter(e.b, e); } if (this.mode !== 'world') { const back = this.exits.find((x) => x.a === e.b && x.b === e.a); this.ui.zone(e.b); return this.leave(false, back || e); } this.ui.zone(e.b); return this.rig.fly(...this.labels.center[e.b].slice(0, 2), Math.max(700, this.labels.center[e.b][2] * 0.62), {}); } if (i.zone) return this.go(i.zone); this.rig.fly(i.x, i.z, i.in ? this.rig.D * 0.4 : 300, { tilt: i.in ? this.rig.tilt : 0.5 }); }
+  zoneAt(x, z) { let best = null, s0 = 1e9; for (const s in this.W.zones) { const w = this.W.zones[s]; if (w.kind !== 'surface' && w.kind !== 'ocean') continue; const b = this.Z[s].bounds; if (x < b[0] + w.off[0] || x > b[3] + w.off[0] || z < b[1] + w.off[1] || z > b[4] + w.off[1]) continue; const a = (b[3] - b[0]) * (b[4] - b[1]); if (a < s0) { s0 = a; best = s; } } return best; }
+  clickAt(x, y) { if (this.mode !== 'world') return; const p = this.rig.pick(x, y); const s = p && this.zoneAt(p.x, p.z); if (s) this.ui.zone(s); else this.ui.hide(); }
+  async fade(to, ms = 260) { const a = this.post.fin.uniforms.fade.value, t0 = performance.now(); return new Promise((ok) => { const f = () => { const t = Math.min(1, (performance.now() - t0) / ms); this.post.fin.uniforms.fade.value = a + (to - a) * t; t < 1 ? setTimeout(f, 8) : ok(); }; f(); }); }
+  // dungeons and planes are shown alone: cut open, one storey at a time
+  async enter(s, via) { if (this.busy) return; this.busy = true; this.ground(); const w = this.W.zones[s]; if (this.mode === 'world') this.back = { x: this.rig.T.x, z: this.rig.T.z, D: this.rig.gD, tilt: this.rig.gTilt, yaw: this.rig.gYaw }; { let e = s, q = null; for (let i = 0; i < 4 && !q; i++) { q = this.exits.find((x) => x.b === e && this.W.zones[x.a].kind === 'surface'); if (!q) e = this.W.zones[e].parent || e; } if (q) this.back = { x: q.x, z: q.z, D: 460, tilt: 0.55, yaw: 0 }; } if (via && this.W.zones[via.a].kind === 'surface') { this.back = { x: via.x, z: via.z, D: 460, tilt: 0.55, yaw: 0 }; this.rig.fly(via.x, via.z, 60, { dur: 1.1 }); await new Promise((k) => setTimeout(k, 850)); } await this.fade(0); this.only = new Set([s]); if (w.kind === 'under') for (const e of this.exits) if (e.a === s && this.W.zones[e.b].kind === 'under') this.only.add(e.b); await this.structs.load(s); this.zoneIn = s; this.mode = w.kind; const I = this.SI[s]; this.floors = I.floors; this.floor = -1; U.uClip.value = 1e6; U.uIndoor.value = w.kind === 'under' ? 1 : 0; const pu = this.sky.material.uniforms; pu.uPlane.value = w.kind === 'plane' ? 1 : 0; const T = { fearplane: [[0.10, 0.02, 0.015], [0.42, 0.13, 0.05]], hateplane: [[0.03, 0.015, 0.05], [0.24, 0.05, 0.12]], growthplane: [[0.10, 0.28, 0.34], [0.55, 0.72, 0.42]], mischiefplane: [[0.14, 0.05, 0.28], [0.62, 0.36, 0.62]], airplane: [[0.05, 0.16, 0.45], [0.6, 0.72, 0.9]] }[s]; if (T) { pu.uTintA.value.setRGB(...T[0]); pu.uTintB.value.setRGB(...T[1]); } this._show(false); const ext = Math.max(I.max[0] - I.min[0], I.max[2] - I.min[2]); this.ext = ext; this.rig.setFree(false); this.rig.bounds = { min: I.min, max: I.max }; this.rig.floorY = I.floors[0] ?? (I.min[1] + I.max[1]) / 2; this.rig.T.y = this.rig.floorY; this.rig.max = ext * 2.1; this.rig.min = 20; this.rig.fly((I.min[0] + I.max[0]) / 2, (I.min[2] + I.max[2]) / 2, ext * (w.kind === 'plane' ? 0.7 : 1.12), { dur: 0, tilt: w.kind === 'plane' ? 0.4 : 0.66, yaw: 0 }); this.rig.onLimit = (k) => { if (k > 0 && this.mode !== 'world' && !this.busy) this.leave(); }; this.shadows.ready = false; this.ui.modeChanged(); await this.fade(1, 500); this.busy = false; }
+  async leave(toHome, exit) { if (this.mode === 'world' || this.busy) return; this.busy = true; await this.fade(0); this.mode = 'world'; this.only = null; U.uIndoor.value = 0; U.uClip.value = 1e6; this.sky.material.uniforms.uPlane.value = 0; this.rig.bounds = null; this.rig.onLimit = null; this.rig.max = 135000; this.rig.min = 14; this.rig.setFree(false); this._show(true); const b = exit ? { x: exit.x, z: exit.z, D: 460, tilt: 0.55, yaw: 0 } : this.back || { x: 0, z: 0, D: 60000, tilt: 0.6, yaw: 0 }; this.rig.fly(b.x, b.z, b.D, { dur: 0, tilt: b.tilt, yaw: b.yaw }); this.shadows.ready = false; this.zoneIn = null; this.rig.mute = performance.now() + 900; this.ui.modeChanged(); await new Promise((k) => setTimeout(k, 250)); await this.fade(1, 500); this.busy = false; if (toHome) this.home(); }
+  setFloor(i) { if (this.mode !== 'under') return; const f = this.floors; i = THREE.MathUtils.clamp(i, -1, f.length - 1); this.floor = i; U.uClip.value = i < 0 ? 1e6 : i === 0 ? 1e6 : (f[i - 1] + f[i]) / 2 + Math.min(12, (f[i - 1] - f[i]) * 0.3); this.rig.floorY = i < 0 ? (f[0] ?? this.rig.floorY) : f[i]; this.ui.floors(); }
+  _show(v) { this.terrain.setVisible(v); this.plants.setVisible(v); this.ocean.visible = this.lakes.visible = this.portals.visible = v; this.clouds.visible = v; this.world_ = v; }
+  setClouds(v) { this.noClouds = !v; U.uCloud.value = v ? 0.41 : 0; }
+  fromHash() { const h = location.hash.slice(1); if (this.W.zones[h]) this.go(h); }
+  _frustum() { this.cam.updateMatrixWorld(); this.m4.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.m4); }
+  frame(dtForce) { const dt = dtForce ?? Math.min(this.clock.getDelta(), 0.1); this.ft += (dt * 1000 - this.ft) * 0.05; U.uTime.value += dt; const w = this.mode === 'world'; this.rig.update(dt); const c = this.cam, p = c.position; const g = w ? Math.max(0, this.terrain.height(p.x, p.z)) : p.y - this.rig.D; const agl = Math.max(3, p.y - g); c.near = THREE.MathUtils.clamp(agl * 0.05, 0.6, 2500); c.far = 420000; c.updateProjectionMatrix(); this._frustum(); U.uCam.value.copy(p); U.uClear.value = this.rig.free ? 7 : Math.min(420, this.rig.D * 0.72);
+    if (w) { this.terrain.update(c, this.fr); this.plants.update(c, this.terrain, agl); } this.structs.update(p, this.only); U.uLamp.value.copy(this.rig.T).add(new THREE.Vector3(0, 45 + this.rig.D * 0.16, 0)); U.uLampR.value = 170 + this.rig.D * 0.85; this.clouds.visible = w && !this.noClouds; U.uHaze.value = 1 - 0.6 * THREE.MathUtils.smoothstep(p.y, 9000, 60000); this.clouds.material.uniforms.uUp.value = p.y > 6800 ? 1 : -1; this.clouds.material.uniforms.uThin.value = 1 - THREE.MathUtils.smoothstep(p.y, 15000, 90000) * 0.45; for (const m of this.portals.children) { m.position.y = this.terrain.height(m.position.x, m.position.z) + m.userData.h; const s = Math.max(1, m.position.distanceTo(p) / 5200); m.scale.set(s, 1 + (s - 1) * 0.4, s); }
+    const d = new THREE.Vector3(); c.getWorldDirection(d); const fd = Math.min(this.rig.D, agl * 2.4 + 40); this.focus.copy(p).addScaledVector(d, fd * 0.9); if (w) this.focus.y = Math.max(0, this.terrain.height(this.focus.x, this.focus.z)); this.r.info.reset(); if (U.uIndoor.value < 0.5) this.shadows.update(this.focus, fd, (i, rad) => { if (w) { this.terrain.cascade(this.focus, rad); this.plants.cascade(this.focus, rad); } }); this.r.setRenderTarget(this.post.rt); this.r.setClearColor(0x020306, 1); this.r.clear(); this.sky.visible = U.uIndoor.value < 0.5; this.r.render(this.scene, c); this.post.finish(); this.nf = (this.nf || 0) + 1; if (this.nf % 2 === 0) { this.labels.update(c, this.rig.D, this.only, U.uClip.value); this.ui.tick(); }
+    if (this.nf > 240 && this.nf % 180 === 0 && this.ft > 48 && this.quality > 0 && !document.hidden && !this.locked) { this.setQuality(this.quality - 1); this.nf = 1; } }
 }
-
-const app = new Atlas();
-app.init().catch((e) => { console.error(e); document.getElementById('introstatus').textContent = 'Fel vid laddning: ' + e.message; });
-window.atlas = app;
+const app = window.atlas = new App(); app.init().catch((e) => { console.error(e); $('#status').textContent = 'Något gick fel: ' + e.message; });
