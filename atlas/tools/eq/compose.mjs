@@ -18,9 +18,9 @@ const chamfer = (seed, W, H, cell) => { const d = new Float32Array(W * H); for (
 const DRY = new Set(['nro']);
 // cellars that reach outside the zone's own ground: lay a hill over them instead of leaving them in the air
 const BURY = new Set(['mistmoore']);
-function bury(s, r, cov) { const { W, H } = r, roof = new Float32Array(W * H).fill(-1e6); for (const m of loadZone(s).meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (!mt?.tex || mt.method === 0) continue; const [a, b, c] = [0, 1, 2].map((q) => { const i = m.idx[t * 3 + q] * 3; return [-m.pos[i + 1], m.pos[i + 2], -m.pos[i]]; }); const D = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(D) < 1) continue; const xs = [a[0], b[0], c[0]], zs = [a[2], b[2], c[2]];
+function bury(s, r, cov) { const { W, H } = r, roof = new Float32Array(W * H).fill(-1e6); for (const m of loadZone(s).meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (!mt?.tex || mt.method === 0) continue; const [a, b, c] = [0, 1, 2].map((q) => { const i = m.idx[t * 3 + q] * 3; return [-m.pos[i + 1], m.pos[i + 2], -m.pos[i]]; }); const D = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(D) < 1 || Math.abs(D) < .8 * Math.hypot(nx, D, nz)) continue; const xs = [a[0], b[0], c[0]], zs = [a[2], b[2], c[2]];
     for (let z = Math.max(0, Math.ceil((Math.min(...zs) - r.z0) / CELL)); z <= Math.min(H - 1, (Math.max(...zs) - r.z0) / CELL); z++) for (let x = Math.max(0, Math.ceil((Math.min(...xs) - r.x0) / CELL)); x <= Math.min(W - 1, (Math.max(...xs) - r.x0) / CELL); x++) { const X = r.x0 + x * CELL, Z = r.z0 + z * CELL, u = ((X - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (Z - a[2])) / D, v = ((b[0] - a[0]) * (Z - a[2]) - (X - a[0]) * (b[2] - a[2])) / D; if (u < -.01 || v < -.01 || u + v > 1.01) continue; const i = z * W + x; roof[i] = Math.max(roof[i], a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])); } }
-  const R = 3, put = []; for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (cov[i]) continue; let y = -1e6; for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { const X = x + k, Z = z + j; if (X < 0 || Z < 0 || X >= W || Z >= H || cov[Z * W + X]) continue; y = Math.max(y, roof[Z * W + X]); } if (y > -1e5) put.push([i, y + 8]); }
+  const R = 3, put = []; for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (cov[i]) continue; let y = -1e6; for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { const X = x + k, Z = z + j; if (X < 0 || Z < 0 || X >= W || Z >= H || cov[Z * W + X]) continue; y = Math.max(y, roof[Z * W + X]); } if (y > -1e5) put.push([i, y + 38]); }
   for (const [i, y] of put) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; } return put; }
 
 export function prepZone(s) {
@@ -41,11 +41,9 @@ export function prepZone(s) {
   if (!l.city && !ocean) { const near = new Uint8Array(n); let any = 0; for (const q of r.inst) { if (plant(q.n) || /rock|basalt|boulder|dtow|stalag/.test(q.n)) continue; const i = Math.round((q.z - r.z0) / CELL) * W + Math.round((q.x - r.x0) / CELL); if (q.x < r.x0 || q.x >= r.x0 + W * CELL || i < 0 || i >= n || cov[i] !== 1 || Math.abs(q.y - r.g[i]) > 12) continue; near[i] = 1; any = 1; } if (any) { const d = chamfer((i) => near[i], W, H, CELL); for (let i = 0; i < n; i++) if (rim[i]) rim[i] *= ss(70, 200, d[i]); } }
   // sea bottom where the client has none
   const g = r.g; for (let i = 0; i < n; i++) if (cov[i] === 2 && r.h[i] < -1e5) g[i] = Math.min(g[i], r.wat[i] - 40);
-  return { s, r, l, cov, w, g, rim, W, H, X0: r.x0 + l.off[0], Z0: r.z0 + l.off[1], dy: l.y };
+  return { s, r, l, cov, hill: new Set(hill.map((q) => q[0])), w, g, rim, W, H, X0: r.x0 + l.off[0], Z0: r.z0 + l.off[1], dy: l.y };
 }
 // land that dips below the sea in the client (dune hollows, city moats) is eased up to just above it
-// is this spot at the outer border of the zone's own ground?
-export const rim = (pz, ox, oz, R = 3) => (x, z) => { const gx = Math.round((x + ox - pz.X0) / CELL), gz = Math.round((z + oz - pz.Z0) / CELL); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = gx + i, b = gz + j; if (a < 0 || b < 0 || a >= pz.W || b >= pz.H || !pz.cov[b * pz.W + a]) return true; } return false; };
 export const lift = (v) => v < 12 ? 12 * Math.exp((v - 12) / 45) : v;
 export const SURF = Object.keys(L).filter((s) => L[s].kind === 'surface' || L[s].kind === 'ocean');
 

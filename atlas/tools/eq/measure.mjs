@@ -29,9 +29,9 @@ export function columns(tris, CS, ground, { rails = true, floor = -1e9, skirt = 
     // a ceiling with nothing drawn above it still closes the room
     c.dm.forEach(([y, m], i) => { if (y < G + 4 || (i && c.dm[i - 1][0] - y < 6) || S.some((q) => q.t >= y - .5 && q.b <= y + 9)) return; S.push({ t: y + .7, b: y, m, w: null, s: 2 }); }); S.sort((p, q) => q.t - p.t);
     // the outside of a border wall, never seen in the game: carry it down into the hillside
-    if (skirt && ws.length) { const w = ws.reduce((p, q) => q.b < p.b ? q : p); if (w.t - w.b > 25 && w.w[0] === M.ROCK) { w.b -= 80; w.k = true; } }
-    for (const w of ws) { if (w.b < G + 3.5 && !w.k) w.b = G; let h = null; for (const q of S) if (w.b <= q.t + 1 && w.t >= q.b - 1.6) { if (!h) { h = q; if (w.t > q.t + (q.s > 1 ? 7 : 1.5)) { q.t = w.t; q.m = w.w; q.s = w.w[0] === M.ROCK ? 2 : 0; } q.b = Math.min(q.b, w.b); q.w = w.w; q.B = w.B; } else { h.b = Math.min(h.b, q.b); q.gone = true; } } if (!h) S.push({ t: w.t, b: w.b, m: w.w, w: w.w, B: w.B, s: w.w[0] === M.ROCK ? 2 : 0 }); }
-    for (const q of S) { if (q.gone || q.t < G - 6) continue; const solid = q.b <= G + .01; if (solid && q.t < G + .5) q.t = G + .5; nodes.push({ x: c.x, z: c.z, y: q.t + (solid && q.t < G + 3 ? .25 : 0), b: solid ? G - 7 : q.b, up: !solid, g: G, m: q.m, w: q.w || q.m, B: q.B, s: q.s }); } }
+    let deep = 7; if (skirt && ws.length) { const w = ws.reduce((p, q) => q.b < p.b ? q : p); if (w.t - w.b > 25 && w.w[0] === M.ROCK) { w.b = Math.min(w.b, G); deep = 45; } }
+    for (const w of ws) { if (w.b < G + 3.5) w.b = G; let h = null; for (const q of S) if (w.b <= q.t + 1 && w.t >= q.b - 1.6) { if (!h) { h = q; if (w.t > q.t + (q.s > 1 ? 7 : 1.5)) { q.t = w.t; q.m = w.w; q.s = w.w[0] === M.ROCK ? 2 : 0; } q.b = Math.min(q.b, w.b); q.w = w.w; q.B = w.B; } else { h.b = Math.min(h.b, q.b); q.gone = true; } } if (!h) S.push({ t: w.t, b: w.b, m: w.w, w: w.w, B: w.B, s: w.w[0] === M.ROCK ? 2 : 0 }); }
+    for (const q of S) { if (q.gone || q.t < G - 6) continue; const solid = q.b <= G + .01; if (solid && q.t < G + .5) q.t = G + .5; nodes.push({ x: c.x, z: c.z, y: q.t + (solid && q.t < G + 3 ? .25 : 0), b: solid ? G - deep : q.b, up: !solid, g: G, m: q.m, w: q.w || q.m, B: q.B, s: q.s }); } }
   return { nodes, x0, z0, CS, segs, cells, rails: [...rail.values()], wins: [...wins.values()] }; }
 
 /** draw what columns() found */
