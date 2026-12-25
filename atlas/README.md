@@ -44,7 +44,7 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `s3d.mjs`, `image.mjs` | Läser klientens arkiv (`.s3d`), zonfiler (`.wld`) och texturer |
 | `classify.mjs` | Avgör vad varje textur är (gräs, väg, klippa, vatten, byggnad) och vilken växt varje objekt är |
 | `zones.mjs` | Rastrerar varje zons mark med spelets egna höjder och färger, 8 fot per ruta |
-| `layout.mjs` | Placerar zonerna: zonlinjer drar ihop, landmassor knuffar isär, havet hamnar på samma nivå |
+| `layout.mjs` | Placerar zonerna: zonlinjer drar ihop, landmassor knuffar isär, havet hamnar på samma nivå. Zoner som delar gator eller korridorer i klienten (Freeport, Commonlands och Ro, Cabilis, Qeynos, Felwithe) ligger fast i förhållande till varandra (`RIGID`), kontrollerat mot klientens egna kartor |
 | `foot.mjs`, `hang.mjs` | Bygger upp mark under städerna, och listar det som ändå hänger i luften |
 | `compose.mjs` | Ett höjdfält för allt. Marken mellan zonerna är påhittad och eroderad |
 | `passes.mjs` | Gångar mellan zonerna: en framkomlig väg genom varje zongräns |

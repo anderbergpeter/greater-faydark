@@ -32,16 +32,23 @@ const body = Object.values(Z).filter((z) => z.kind === 'surface' || z.kind === '
 const Es = E.filter((e) => Z[e.a].kind === 'surface' && Z[e.b].kind === 'surface');
 const nb = new Set(Eb.map((e) => e.a + '|' + e.b)); const linked = (a, b) => nb.has(a.s + '|' + b.s) || nb.has(b.s + '|' + a.s);
 const LINK = [['paineel', 'stonebrunt'], ['westwastes', 'cobaltscar'], ['wakening', 'cobaltscar'], ['gfaydark', 'crushbone'], ['qeytoqrg', 'everfrost']]; // joined through a dungeon
-// The Ro deserts share one straight coast: they move as one piece, each zone due south of the last with their beaches in line.
-const RIGID = [[['nro', 0, 0], ['oasis', 0, 4433], ['sro', -70, 8094]]];
+// Zones that fit together exactly in the client: the same streets, walls and corridors are drawn in both, so the
+// places are given by their gates (checked against the client's own maps) and the whole group moves as one piece.
+// Freeport: West at the origin, North and East at its gates, the plain of East Commonlands to the west and the corridor to
+// the desert in the south. The Ro deserts share one straight coast, each zone due south of the last with their beaches in line.
+// The numbers come from objects that both neighbours carry: 59 sand swells and signs shared by West Freeport and East
+// Commonlands, 49 by East Freeport and North Ro, 329 trees and camps by the Commonlands, 40 by Oasis and South Ro.
+const RIGID = [[['freportw', 0, 0], ['freportn', 616, -640], ['freporte', 560, 528], ['ecommons', -2392, 0], ['commons', -9096, 0], ['nro', 1608, 6000], ['oasis', 1608, 10432], ['sro', 1608, 13880]],
+  [['cabeast', 0, 0], ['cabwest', 0, 0]], [['qeynos', 0, 0], ['qeynos2', 440, -616]], [['felwithea', 0, 0], ['felwitheb', -112, -104]]];
+const team = {}; RIGID.forEach((g, i) => g.forEach((q) => { team[q[0]] = i; })); const mates = (a, b) => team[a] !== undefined && team[a] === team[b];
 // a small canyon town between two big zones has to hold its neighbours apart, or it ends up buried under them
 const WEDGE = new Set(['highpass']);
 const N = 1600, st = 256;
 for (let it = 0; it < N; it++) {
   const F = new Map(body.map((z) => [z, [0, 0, 1]])); const add = (z, x, y, k) => { const f = F.get(z); f[0] += x * k; f[1] += y * k; f[2] += k; };
-  for (const e of Eb) { const a = Z[e.a], b = Z[e.b]; const dx = b.off[0] + e.bx - a.off[0] - e.ax, dz = b.off[1] + e.by - a.off[1] - e.ay; add(a, dx, dz, 0.5); add(b, -dx, -dz, 0.5); }
+  for (const e of Eb) { if (mates(e.a, e.b)) continue; const a = Z[e.a], b = Z[e.b]; const dx = b.off[0] + e.bx - a.off[0] - e.ax, dz = b.off[1] + e.by - a.off[1] - e.ay; add(a, dx, dz, 0.5); add(b, -dx, -dz, 0.5); }
   let tot = 0; const w = Math.min(1, it / 300) * 2.2;
-  for (let i = 0; i < surf.length; i++) for (let j = i + 1; j < surf.length; j++) { const a = surf[i], b = surf[j]; const ax = a.off[0] + a.mx, az = a.off[1] + a.mz, bx = b.off[0] + b.mx, bz = b.off[1] + b.mz;
+  for (let i = 0; i < surf.length; i++) for (let j = i + 1; j < surf.length; j++) { const a = surf[i], b = surf[j]; if (mates(a.s, b.s)) continue; const ax = a.off[0] + a.mx, az = a.off[1] + a.mz, bx = b.off[0] + b.mx, bz = b.off[1] + b.mz;
     const x0 = Math.max(ax, bx), x1 = Math.min(ax + a.w * U, bx + b.w * U), y0 = Math.max(az, bz), y1 = Math.min(az + a.h * U, bz + b.h * U); if (x1 <= x0 || y1 <= y0) continue;
     let n = 0, X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9; for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) if (a.m[((y - az) / U | 0) * a.w + ((x - ax) / U | 0)] && b.m[((y - bz) / U | 0) * b.w + ((x - bx) / U | 0)]) { n++; X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); }
     if (!n) continue; const lk = linked(a, b); const tol = a.city || b.city ? 150 : WEDGE.has(a.s) || WEDGE.has(b.s) ? 60 : lk ? 900 : 300; const ex = n * st * st / (Y1 - Y0 + st), ey = n * st * st / (X1 - X0 + st); const sm = Math.min(ex, ey) - tol; if (sm <= 0) continue; tot += n;
@@ -70,15 +77,16 @@ const FB = box(G('butcher')); { const w = Z.timorous.r.W * CELL; setC('timorous'
 const lv = Object.values(Z).filter((z) => z.kind === 'surface' || z.kind === 'ocean'); for (const z of lv) z.y = z.sea !== null ? -z.sea : 0;
 for (const z of lv) { const r = z.r, v = []; for (let i = 0; i < r.h.length; i += 7) if (r.h[i] > -1e5 && r.face[i] === 1 && !(r.wat[i] > r.h[i])) v.push(r.h[i]); v.sort((a, b) => a - b); z.low = v[v.length * 0.04 | 0] ?? 0; }
 Z.paineel.low = 0; // the shaft down to The Hole must not lift the whole city above the forest it opens on
-const pinned = new Set(lv.filter((z) => z.sea !== null).map((z) => z.s)); for (let it = 0; it < 3000; it++) for (const z of lv) { if (pinned.has(z.s)) continue; let s = 0, n = 0; for (const e of Es) { if (e.a === z.s) { s += Z[e.b].y + e.bz - e.az; n++; } else if (e.b === z.s) { s += Z[e.a].y + e.az - e.bz; n++; } } if (n) z.y += (s / n - z.y) * 0.5; z.y = Math.max(z.y, 16 - z.low); }
+Z.freportw.y = Z.freportn.y = Z.freporte.y; Z.ecommons.y = Z.commons.y = Z.freportw.y + 26.5; Z.sro.y = Z.oasis.y; Z.cabwest.y = Z.cabeast.y; // the shared streets lie at the same height
+const pinned = new Set([...lv.filter((z) => z.sea !== null).map((z) => z.s), 'freportw', 'freportn', 'ecommons', 'commons', 'sro', 'cabwest']); for (let it = 0; it < 3000; it++) for (const z of lv) { if (pinned.has(z.s)) continue; let s = 0, n = 0; for (const e of Es) { if (e.a === z.s) { s += Z[e.b].y + e.bz - e.az; n++; } else if (e.b === z.s) { s += Z[e.a].y + e.az - e.bz; n++; } } if (n) z.y += (s / n - z.y) * 0.5; z.y = Math.max(z.y, 16 - z.low); }
 // ---- dungeons hang under their entrance, planes float above theirs
 const placed = new Set(lv.map((z) => z.s)); let more = true; while (more) { more = false; for (const e of E) { const a = Z[e.a], b = Z[e.b]; if (placed.has(a.s) && !placed.has(b.s) && b.kind === 'under') { b.off = [a.off[0] + e.ax - e.bx, a.off[1] + e.ay - e.by]; b.y = a.y + e.az - e.bz; b.parent = a.s; placed.add(b.s); more = true; } } }
 if (!placed.has('erudnint')) { setC('erudnint', at('erudnext', 0), at('erudnext', 1)); Z.erudnint.y = Z.erudnext.y - 400; Z.erudnint.parent = 'erudnext'; placed.add('erudnint'); }
 const over = { fearplane: 'feerrott', hateplane: 'lavastorm', airplane: 'freporte', growthplane: 'wakening', mischiefplane: 'cobaltscar' }; for (const p in over) { setC(p, at(over[p], 0), at(over[p], 1)); Z[p].y = p === 'airplane' ? 9000 : 6500; Z[p].parent = over[p]; placed.add(p); }
 console.log('unplaced', Object.keys(Z).filter((s) => !placed.has(s)));
-const gap = Es.map((e) => [Math.hypot(Z[e.a].off[0] + e.ax - Z[e.b].off[0] - e.bx, Z[e.a].off[1] + e.ay - Z[e.b].off[1] - e.by) | 0, e.a, e.b, Math.round(Z[e.a].y + e.az - Z[e.b].y - e.bz)]).sort((a, b) => b[0] - a[0]); console.log('largest gaps', gap.filter((_, i) => i % 2 === 0).slice(0, 14).map((g) => g.join(' ')).join(' | '));
+const gap = Es.map((e) => [Math.hypot(Z[e.a].off[0] + e.ax - Z[e.b].off[0] - e.bx, Z[e.a].off[1] + e.ay - Z[e.b].off[1] - e.by) | 0, e.a, e.b, Math.round(Z[e.a].y + e.az - Z[e.b].y - e.bz)]).sort((a, b) => b[0] - a[0]); console.log('kept together', RIGID.map((g) => g.map((q) => q[0]).join(' ')).join(' | ')); console.log('largest gaps', gap.filter((_, i) => i % 2 === 0).slice(0, 14).map((g) => g.join(' ')).join(' | '));
 { const all = lv; let b = [1e9, 1e9, -1e9, -1e9]; for (const z of all) { b = [Math.min(b[0], z.off[0] + z.r.x0), Math.min(b[1], z.off[1] + z.r.z0), Math.max(b[2], z.off[0] + z.r.x0 + z.r.W * CELL), Math.max(b[3], z.off[1] + z.r.z0 + z.r.H * CELL)]; } for (const z of Object.values(Z)) { z.off[0] -= (b[0] + b[2]) / 2; z.off[1] -= (b[1] + b[3]) / 2; } console.log('world extent', b.map((v) => v | 0)); }
-const out = {}; for (const z of Object.values(Z)) out[z.s] = { off: z.off.map((v) => Math.round(v / 16) * 16), y: Math.round(z.y * 10) / 10, kind: z.kind, city: z.city, sea: z.sea, parent: z.parent || null, turn: TURN.has(z.s) || undefined };
+const out = {}; for (const z of Object.values(Z)) out[z.s] = { off: z.off.map((v) => Math.round(v / 8) * 8), y: Math.round(z.y * 10) / 10, kind: z.kind, city: z.city, sea: z.sea, parent: z.parent || null, turn: TURN.has(z.s) || undefined };
 { const c = out.cauldron, u = out.unrest; u.off = [c.off[0] + TUNNEL_AT[0], c.off[1] + TUNNEL_AT[1]]; u.y = Math.round((c.y + TUNNEL_AT[2]) * 10) / 10; } // the two halves of the tunnel fit exactly
 { const c = out.lfaydark, u = out.mistmoore; u.off = [c.off[0] + CASTLE_AT[0], c.off[1] + CASTLE_AT[1]]; u.y = Math.round((c.y + CASTLE_AT[2]) * 10) / 10; }
 fs.writeFileSync(path.join(TMP, 'layout.json'), JSON.stringify(out)); const simple = {}; for (const s in out) simple[s] = out[s].off; fs.writeFileSync(path.join(TMP, 'off.json'), JSON.stringify(simple));
