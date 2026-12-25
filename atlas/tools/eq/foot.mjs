@@ -1,7 +1,7 @@
 // What the zones' buildings stand on. The client leaves nothing at all under and behind the outer walls of a city, since
 // nobody ever sees it from there. Seen from outside the walls would hang in the air, so the ground of the city is carried
 // on under its buildings and a little beyond them, and the hill outside starts from there.
-import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'; import { TMP, CELL, loadZone } from './zones.mjs'; import { K } from './classify.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'; import { TMP, CELL, LEVEL, loadZone } from './zones.mjs'; import { K } from './classify.mjs';
 // meant to hang (the tree city), or built up in their own way
 const SKIP = new Set(['gfaydark', 'mistmoore', 'unrest', 'kedge']); const ROCKY = /rock|clif|mount|cave|boulder/;
 export const PAD = 8; // cells of room round the zone for the hill to begin in
@@ -20,7 +20,7 @@ export function footing(s, r, cov, city) {
   const Y = new Float32Array(n).fill(-1e6);
   for (const [i, m] of at) { if (far[i] < 0 || wet[i]) continue; const e = [...m].sort((a, b) => a[0] - b[0]); let y = g0[i];
     // standing in a room: the ground goes under its floor
-    for (let k = e.length - 1; k >= 0; k--) { if (e[k][0] > y + 1.5) continue; if (e[k][1] === 1) { if (y - e[k][0] < 100) y = e[k][0] - 1.5; break; } if (e[k][1] === 2) break; }
+    for (let k = e.length - 1; k >= 0; k--) { if (e[k][0] > y + 1.5) continue; if (e[k][1] === 1) { if (y - e[k][0] < 100) y = e[k][0] - (LEVEL.has(s) && Math.abs(y - e[k][0]) < 4 ? 0.6 : 1.5); break; } if (e[k][1] === 2) break; }
     // nothing down here: up to where the building begins, but no bank against the streets inside
     const low = e.find((v) => v[0] > y - 3); const passes = e.some((v) => Math.abs(v[0] - y) <= 3); if (!passes && low && low[1] !== 2 && !e.some((v) => v[0] <= y)) y = Math.min(low[0] + (low[1] ? -1.5 : 2), y + Math.max(0, far[i] - 2) * CELL * 1.2);
     Y[i] = y; }

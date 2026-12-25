@@ -29,7 +29,15 @@ function bury(s, r, cov) { const [up, where] = BURY[s], { W, H } = r, roof = new
   const R = 3, put = []; for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (cov[i] || !where(r.x0 + x * CELL, r.z0 + z * CELL)) continue; let y = -1e6; for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { const X = x + k, Z = z + j; if (X < 0 || Z < 0 || X >= W || Z >= H || cov[Z * W + X]) continue; y = Math.max(y, roof[Z * W + X]); } if (y > -1e5) put.push([i, y + up]); }
   for (const [i, y] of put) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; if (up < 20) r.cls[i] = 255; } return put; }
 
-export function prepZone(s) {
+// Cities whose maps overlap. One has the real street where the other has only filled-in ground round its sewers and walls:
+// the real one counts, and between two of a kind the upper one.
+const BESIDE = { freportn: ['freportw', 'freporte'], freportw: ['freportn', 'freporte'], freporte: ['freportn', 'freportw'], qeynos: ['qeynos2'], qeynos2: ['qeynos'], cabeast: ['cabwest'], cabwest: ['cabeast'] };
+function yieldTo(p) { let gone = 0; for (const o of BESIDE[p.s]) { const q = prepZone(o, true); for (let i = 0; i < p.cov.length; i++) { if (!p.cov[i]) continue; const x = Math.round((p.X0 + (i % p.W) * CELL - q.X0) / CELL), y = Math.round((p.Z0 + (i / p.W | 0) * CELL - q.Z0) / CELL); if (x < 0 || y < 0 || x >= q.W || y >= q.H) continue; const j = y * q.W + x; if (!q.cov[j]) continue; const a = p.real[i], b = q.real[j], d = p.g[i] + p.dy - q.g[j] - q.dy; if (a < b || (a === b && d < -3)) { p.cov[i] = 0; gone++; } } } return gone; }
+// the streets of these are bare earth right up to the walls
+const EARTH = new Set(['freportn', 'freportw', 'freporte']);
+function earth(r, cov, W, H) { const n = W * H, d = new Int8Array(n).fill(-1), q = [], from = new Int32Array(n); for (let i = 0; i < n; i++) if (cov[i] === 1 && r.cls[i] !== 255) { d[i] = 0; from[i] = i; q.push(i); } for (let a = 0; a < q.length; a++) { const i = q[a], x = i % W; if (d[i] >= 12) continue; for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < n && d[j] < 0 && cov[j] === 1) { d[j] = d[i] + 1; const f = from[j] = from[i]; q.push(j); r.cls[j] = r.cls[f] === G.GRASS && r.sfl[j] < 1e5 ? G.DIRT : r.cls[f]; for (let k = 0; k < 3; k++) r.rgb[j * 3 + k] = r.rgb[f * 3 + k]; } } }
+
+export function prepZone(s, alone) {
   const l = L[s]; let r = v8.deserialize(fs.readFileSync(path.join(TMP, s + '.v8'))); if (l.city) r = pad(r); if (SHARED[s]) r.inst = r.inst.filter((q) => !twin(s, q.n, q.x, q.z)); const { W, H } = r; const ocean = l.kind === 'ocean', n = W * H;
   const cov = new Uint8Array(n); // 1 land, 2 water
   for (let i = 0; i < n; i++) { const wet = r.wat[i] > -1e5 && r.wat[i] > r.g[i] - 0.5; if (r.h[i] > -1e5 && (r.face[i] === 1 || wet)) cov[i] = wet ? 2 : 1; else if (wet) cov[i] = 2; else if (l.city && r.face[i] === 1) cov[i] = 1; }
@@ -38,12 +46,13 @@ export function prepZone(s) {
   if (!ocean) { // keep the main body, drop detached scraps
     const lab = new Int32Array(n), size = [0]; const st = new Int32Array(n); for (let i = 0; i < n; i++) { if (!cov[i] || lab[i]) continue; const id = size.length; let c = 0, p = 0; st[p++] = i; lab[i] = id; while (p) { const q = st[--p]; c++; const x = q % W; if (x && cov[q - 1] && !lab[q - 1]) { lab[q - 1] = id; st[p++] = q - 1; } if (x < W - 1 && cov[q + 1] && !lab[q + 1]) { lab[q + 1] = id; st[p++] = q + 1; } if (q >= W && cov[q - W] && !lab[q - W]) { lab[q - W] = id; st[p++] = q - W; } if (q < n - W && cov[q + W] && !lab[q + W]) { lab[q + W] = id; st[p++] = q + W; } } size.push(c); }
     const mx = Math.max(...size); for (let i = 0; i < n; i++) if (cov[i] && size[lab[i]] < mx * 0.04) cov[i] = 0; }
-  const hill = BURY[s] ? bury(s, r, cov) : [];
+  const real = Uint8Array.from(cov, (v) => v ? 1 : 0); const hill = BURY[s] ? bury(s, r, cov) : [];
   const din = chamfer((i) => { if (!cov[i]) return true; const x = i % W; return x === 0 || x === W - 1 || i < W || i >= n - W; }, W, H, CELL);
   const w = new Float32Array(n); for (let i = 0; i < n; i++) if (cov[i]) { const d = din[i]; w[i] = l.city ? 60 * ss(0, 90, d) + 1e-3 : (ocean ? (cov[i] === 1 ? 1 : 0.02) : 1) * (clamp(d / 1300, 0, 1) ** 2 * 4 + 1e-4); }
   for (const [i] of hill) w[i] = 60;
   // solid ground under the walls and houses at the edge
   const foot = footing(s, r, cov, !!l.city); for (const [i, y, k] of foot) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; w[i] = k; if (l.city && r.sfl[i] < 1e5 && r.sfl[i] - y < 12 && r.cls[i] === 255) { r.cls[i] = G.DIRT; r.rgb[i * 3] = 118; r.rgb[i * 3 + 1] = 101; r.rgb[i * 3 + 2] = 68; } /* bare earth under a floor: nothing grows up through it */ }
+  if (EARTH.has(s)) earth(r, cov, W, H);
   // rim of the zone's main body (not its narrow passages): blended into the surrounding land with a ragged edge
   const rim = new Float32Array(n); if (!l.city && !ocean) { const bd = chamfer((i) => din[i] > 210, W, H, CELL); for (let i = 0; i < n; i++) if (cov[i] === 1 && bd[i] < 300 && din[i] < 330) { const x = (i % W) * CELL, y = (i / W | 0) * CELL; rim[i] = 1 - ss(24, 110 + 190 * clamp(0.5 + fbm(x / 420, y / 420, 3) * 1.4, 0, 1), din[i]); } }
   // camps and houses near the edge keep their own ground: the hills outside stop short of them
@@ -53,7 +62,7 @@ export function prepZone(s) {
     for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) { const X = x0 + u, Y = z0 + v, i = Y * W + X; if (X < 0 || Y < 0 || X >= W || Y >= H || cov[i] !== 1 || Math.abs(r.g[i] - q.y) > 6) continue; const dx = r.x0 + X * CELL - q.x, dz = r.z0 + Y * CELL - q.z, e = ((dx * co - dz * si) / (a * k)) ** 2 + ((dx * si + dz * co) / (b * k)) ** 2; if (e < 1) r.g[i] = Math.max(r.g[i], q.y + h * k * (1 - e)); } }
   // sea bottom where the client has none
   const g = r.g; for (let i = 0; i < n; i++) if (cov[i] === 2 && r.h[i] < -1e5) g[i] = Math.min(g[i], r.wat[i] - 40);
-  return { s, r, l, cov, hill: new Set(hill.map((q) => q[0])), w, g, rim, W, H, X0: r.x0 + l.off[0], Z0: r.z0 + l.off[1], dy: l.y };
+  const out = { s, r, l, cov, real, hill: new Set(hill.map((q) => q[0])), w, g, rim, W, H, X0: r.x0 + l.off[0], Z0: r.z0 + l.off[1], dy: l.y }; if (BESIDE[s] && !alone) yieldTo(out); return out;
 }
 // land that dips below the sea in the client (dune hollows, city moats) is eased up to just above it
 export const lift = (v) => v < 12 ? 12 * Math.exp((v - 12) / 45) : v;
