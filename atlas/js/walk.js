@@ -7,7 +7,7 @@ const cl = THREE.MathUtils.clamp, NONE = -1e9;
 const EYE = 5.5, VIEW = 9, TALL = 6.3, LOW = 4, R = 1.1; // feet: eyes when swimming, where one looks from on foot, height, how low one can duck, half a body's width
 const STEP = 2.8, PACE = 56, RUN = 2.3, SWIM = 15, G = 62, JUMP = 23, FLOAT = 4.6, FOV = 62;
 const FLAT = .35; // a surface steeper than this (cosine of its slope) is a wall
-const TRUNK = { fir: .017, snowfir: .017, oak: .03, jungle: .026, palm: .024, willow: .034, dead: .03, cactus: .072 };
+const TRUNK = { fir: .017, snowfir: .017, oak: .03, jungle: .026, palm: .024, willow: .034, dead: .03, cactus: .072, pine: .036, cedar: .04, blue: .034, rowan: .024 };
 
 /** the triangles of one mesh or two, in squares seen from above */
 class Grid {
@@ -47,7 +47,7 @@ export class Walk {
   /** the nearest thing overhead: [height, is it water] */
   over(x, z, y, water) { let b = 1e9, w = false; for (let i = 0, o = 0; i < this.n; i++, o += 12) { if ((this.K[i] && !water) || Math.abs(this.T[o + 10]) < .15) continue; const h = this._y(o, x, z); if (h > y && h < b) { b = h; w = this.K[i] === 1; } } return [b, w]; }
   /** the ground itself, unless there is a room dug into it here */
-  land(x, z, y) { const a = this.app; if (a.mode !== 'world') return NONE; const h = a.land(x, z); for (const b of a.terrain.holes) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && h < (b[4] ?? 1e6)) return NONE; return y != null && a.hollow.cell(x, y + 1.5, z) ? NONE : h; }
+  land(x, z, y) { const a = this.app; if (a.mode !== 'world') return NONE; const h = a.land(x, z); for (const b of a.terrain.holes) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && h < (b[4] ?? 1e6)) return NONE; return y != null && y < h - 1 && a.hollow.about(x, y + 1.5, z) ? NONE : h; }
   // under a pair of feet: five spots, so that no crack is fallen into
   under(x, z, top, y) { let b = NONE; const D = .55; for (const [i, j] of [[0, 0], [D, 0], [-D, 0], [0, D], [0, -D]]) b = Math.max(b, this.floor(x + i, z + j, top)); const h = this.land(x, z, y); this.soil = h <= top && h > b; return this.soil ? h : b; }
   // nearest point of triangle o to a point: distance squared, the way there in this.q
@@ -56,7 +56,7 @@ export class Walk {
   out(p, hs) { let deep = 0; for (let k = 0; k < 5; k++) { deep = 0; for (let i = 0, o = 0; i < this.n; i++, o += 12) { if (this.K[i]) continue; for (const h of hs) { const d = this._near(o, p.x, p.y + h, p.z); if (d >= R * R) continue; const q = this.q, l = Math.hypot(q.x, q.z); if (l < Math.abs(q.y) * .75) continue; /* a ceiling */ const want = Math.sqrt(R * R - q.y * q.y) - l; if (want < .002) continue; deep = Math.max(deep, want); p.x += q.x / l * (want + .002); p.z += q.z / l * (want + .002); } } if (deep < .02) break; } return deep; }
   // does a level line between two spots go through a wall
   cross(ax, az, bx, bz, y) { const T = this.T; for (let i = 0, o = 0; i < this.n; i++, o += 12) { if (this.K[i]) continue; const nx = T[o + 9], nz = T[o + 11], a = (ax - T[o]) * nx + (y - T[o + 1]) * T[o + 10] + (az - T[o + 2]) * nz, b = (bx - T[o]) * nx + (y - T[o + 1]) * T[o + 10] + (bz - T[o + 2]) * nz; if (a * b >= 0 || Math.abs(T[o + 10]) > .8) continue; const t = a / (a - b); if (this._near(o, ax + (bx - ax) * t, y, az + (bz - az) * t) < 1e-3) return true; } return false; }
-  _trees(p) { const a = this.app; if (!a.plants.group.visible) return; for (const s in TRUNK) { const e = a.plants.meshes[s]; if (!e) continue; const A = e.p.array; for (let i = 0, o = 0; i < e.n; i++, o += 4) { const dx = p.x - A[o], dz = p.z - A[o + 2]; if (dx > 5 || dx < -5 || dz > 5 || dz < -5 || p.y > A[o + 1] + A[o + 3] * .7 || p.y < A[o + 1] - 8) continue; const r = cl(A[o + 3] * TRUNK[s], .3, 3) + .8, l = Math.hypot(dx, dz) || .01; if (l < r) { p.x = A[o] + dx / l * r; p.z = A[o + 2] + dz / l * r; } } } }
+  _trees(p) { const a = this.app; if (!a.plants.group.visible) return; for (const s in TRUNK) { const e = a.plants.meshes[s]; if (!e) continue; const A = e.p.array; for (let i = 0, o = 0; i < e.n; i++, o += 4) { const dx = p.x - A[o], dz = p.z - A[o + 2]; if (dx > 14 || dx < -14 || dz > 14 || dz < -14 || p.y > A[o + 1] + A[o + 3] * .7 || p.y < A[o + 1] - 8) continue; const r = cl(A[o + 3] * TRUNK[s], .3, 13) + .8, l = Math.hypot(dx, dz) || .01; if (l < r) { p.x = A[o] + dx / l * r; p.z = A[o + 2] + dz / l * r; } } } }
   /** the surface of the water one stands or swims in, else far down */
   water(p) { const a = this.app; if (a.zoneIn === 'kedge') return 1e6; const w = a.mode === 'world'; if (w) { const d = a.hollow.wet({ x: p.x, y: p.y + 1, z: p.z }); if (d) return p.y + 1 + d; } const h = w ? this.land(p.x, p.z, p.y) : NONE; const [y, wet] = this.over(p.x, p.z, p.y + .1, true); if (h > p.y + 1) return NONE; return wet ? y : w && h > NONE && h < 0 && p.y < 0 && y > 0 ? 0 : NONE; }
 

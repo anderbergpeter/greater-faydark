@@ -1,7 +1,7 @@
 // Step 3: one height field for all of Norrath. Zones keep their own terrain; the land between them is
 // invented (mountains, coasts) and eroded so that it looks natural.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { footing, pad } from './foot.mjs'; import { OUT, TERRACE } from './castle.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
+import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { burrow, burrows } from './bore.mjs'; import { sink } from './river.mjs'; import { footing, pad } from './foot.mjs'; import { OUT, TERRACE } from './castle.mjs'; import { G, plant, sort } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
 export const S = 16; export const GX0 = -89088, GZ0 = -45056, GW = 11137, GH = 5633; // 16-unit grid (multiples of 1024 fit)
 const C = 64, CW = Math.ceil((GW - 1) * S / C) + 1, CH = Math.ceil((GH - 1) * S / C) + 1, Q = C / S;
 const t0 = Date.now(); const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
@@ -50,6 +50,8 @@ export function prepZone(s, alone) {
   const din = chamfer((i) => { if (!cov[i]) return true; const x = i % W; return x === 0 || x === W - 1 || i < W || i >= n - W; }, W, H, CELL);
   const w = new Float32Array(n); for (let i = 0; i < n; i++) if (cov[i]) { const d = din[i]; w[i] = l.city ? 60 * ss(0, 90, d) + 1e-3 : (ocean ? (cov[i] === 1 ? 1 : 0.02) : 1) * (clamp(d / 1300, 0, 1) ** 2 * 4 + 1e-4); }
   for (const [i] of hill) w[i] = 60;
+  // the way into the caves of Firiona Vie lies where the hills of Lake of Ill Omen reach over: here its own land counts
+  if (s === 'firiona') for (let i = 0; i < n; i++) if (cov[i] === 1) w[i] = Math.max(w[i], 18 * (1 - ss(520, 950, Math.hypot(r.x0 + (i % W) * CELL + 3593, r.z0 + (i / W | 0) * CELL - 198))));
   // solid ground under the walls and houses at the edge
   const foot = footing(s, r, cov, !!l.city); for (const [i, y, k] of foot) { cov[i] = 1; r.g[i] = r.h[i] = y; r.face[i] = 1; w[i] = k; if (l.city && r.sfl[i] < 1e5 && r.sfl[i] - y < 12 && r.cls[i] === 255) { r.cls[i] = G.DIRT; r.rgb[i * 3] = 118; r.rgb[i * 3 + 1] = 101; r.rgb[i * 3 + 2] = 68; } /* bare earth under a floor: nothing grows up through it */ }
   if (EARTH.has(s)) earth(r, cov, W, H);
@@ -80,7 +82,7 @@ if (process.argv[1] === import.meta.filename) {
     for (let y = gz0; y <= gz1; y++) for (let x = gx0; x <= gx1; x++) { const lx = (GX0 + x * S - X0) / CELL, lz = (GZ0 + y * S - Z0) / CELL; const i = lz * W + lx; if (!cov[i]) continue; let a = 0, b = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = lx + u, Y = lz + v; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = Y * W + X; if (!cov[j]) continue; const k = (u ? 1 : 2) * (v ? 1 : 2); a += g[j] * k; b += k; }
       const o = y * GW + x; let hh = a / b + dy; if (cov[i] === 1) hh = lift(hh); else if (r.wat[i] + dy < 0 && Math.abs(r.wat[i] + dy) >= 6) hh = Math.min(hh, r.wat[i] + dy - 3); sh[o] += hh * w[i]; sw[o] += w[i]; se[o] += rim[i] * w[i]; const wl = r.wat[i] + dy; const t = cov[i] === 1 ? 1 : Math.abs(wl) < 6 ? 2 : 3; if (t === 3 && wl > lake[o]) lake[o] = wl; if (typ[o] === 0 || t === 1 || (t === 3 && typ[o] === 2)) typ[o] = t;
       if (cov[i] === 1 && r.cls[i] !== 255) { const cx = Math.min(CW - 1, Math.round(x / Q)), cy = Math.min(CH - 1, Math.round(y / Q)), c = cy * CW + cx; const q = Math.min(w[i], 5); for (let k = 0; k < 3; k++) cRGB[k][c] += r.rgb[i * 3 + k] * q; cM[r.cls[i] === 100 ? G.ASH : r.cls[i]][c] += q; cW[c] += q; if (!L[s].city) zid[c] = id; } }
-    let nT = 0; const sp = {}; for (const p of r.inst) { const k = plant(p.n); if (!k) continue; const X = p.x + L[s].off[0], Zz = p.z + L[s].off[1]; const li = Math.round((p.z - r.z0) / CELL) * W + Math.round((p.x - r.x0) / CELL); if (!cov[li] || Math.abs(g[li] - p.y) > 70 && r.face[li] !== 1) continue; const b = size.get(p.n) || [0, 60, 25]; const ht = (b[1] - b[0]) * p.s * (/^trunk\d$/.test(p.n) ? 0.72 : 1); trees.push([X, Zz, ht, b[2] * p.s, k, p.r, p.y + dy + b[0] * p.s, s]); nT++; sp[k] = (sp[k] || 0) + 1; const c = Math.round((Zz - GZ0) / C) * CW + Math.round((X - GX0) / C); if (dens[c] !== undefined && ht > 25) dens[c]++; }
+    let nT = 0; const sp = {}; for (const p of r.inst) { let k = plant(p.n); if (!k) continue; const X = p.x + L[s].off[0], Zz = p.z + L[s].off[1]; const li = Math.round((p.z - r.z0) / CELL) * W + Math.round((p.x - r.x0) / CELL); if (!cov[li] || Math.abs(g[li] - p.y) > 70 && r.face[li] !== 1) continue; const b = size.get(p.n) || [0, 60, 25]; let ht = (b[1] - b[0]) * p.s * (/^trunk\d$/.test(p.n) ? 0.72 : 1); { /* much of a trunk is often sunk into the hill: what stands above it counts */ const up = p.y + b[1] * p.s - g[li]; if (up > ht * .4 && up < ht) ht = up; } k = sort(p.n, ht, X, Zz, s); trees.push([X, Zz, ht, b[2] * p.s, k, p.r, p.y + dy + b[0] * p.s, s]); nT++; sp[k] = (sp[k] || 0) + 1; const c = Math.round((Zz - GZ0) / C) * CW + Math.round((X - GX0) / C); if (dens[c] !== undefined && ht > 25) dens[c]++; }
     meta[s] = { id, plants: nT, sp }; });
   log('zones merged; plants', trees.length, 'cells', GW * GH);
   // a neighbour's trees do not grow inside a city or inside a zone that has none of its own; Kael lies under ice, so nothing grows there at all
@@ -140,8 +142,10 @@ if (process.argv[1] === import.meta.filename) {
   // the terrace of Karnor's Castle is level; inside the walls everything down to the moat and the catacombs is built, so the ground keeps clear of it
   { const u = L.karnor, at = (v, k) => Math.round((v + u.off[k] - (k ? GZ0 : GX0)) / S); for (let j = at(TERRACE[1], 1); j <= at(TERRACE[3], 1); j++) for (let i = at(TERRACE[0], 0); i <= at(TERRACE[2], 0); i++) { const x = GX0 + i * S - u.off[0], z = GZ0 + j * S - u.off[1]; H16[j * GW + i] = u.y + (x > OUT[0] + 10 && x < OUT[2] - 10 && z > OUT[1] + 10 && z < OUT[3] - 10 ? -80 : -2.5); } }
   const city = new Uint8Array(GW * GH); for (let i = 0; i < city.length; i++) city[i] = sw[i] > 20 ? 1 : 0; const pass = carve({ H: H16, typ, lake, city, GW, GH, GX0, GZ0, S, D: zoneData(path.resolve(import.meta.dirname, '../../data/zones.json')), L, fbm, log, rim: se, zoneAt: (o) => SURF[zid[Math.min(CH - 1, Math.round((o / GW | 0) / Q)) * CW + Math.min(CW - 1, Math.round((o % GW) / Q))]] });
+  sink({ H: H16, typ, GW, GX0, GZ0, S }, ['firiona', 'lakeofillomen', 'warslikswood', 'timorous'], loadZone, log);
   // keep dry land clear of the surf except at the actual shore
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const o = y * GW + x; if (typ[o] === 2 || typ[o] === 3 || H16[o] < 0.5 || H16[o] > 8) continue; const c = Math.min(CH - 1, Math.round(y / Q)) * CW + Math.min(CW - 1, Math.round(x / Q)); if (lm[c] > 0) { const f = Math.min(7, inn[c] * 0.022); if (H16[o] < f) H16[o] = f + H16[o] * 0.12; } }
+  burrow({ H: H16, GW, GH, GX0, GZ0, S }, burrows(loadZone), log);
   log('height range', mn.toFixed(0), mxh.toFixed(0));
   // ---- biome extension for the invented land
   const w8 = Float32Array.from(cW); for (let k = 0; k < 3; k++) for (let i = 0; i < w8.length; i++) cRGB[k][i] = w8[i] > 0 ? cRGB[k][i] / w8[i] : -1; for (const m of cM) for (let i = 0; i < w8.length; i++) m[i] = w8[i] > 0 ? m[i] / w8[i] : -1;

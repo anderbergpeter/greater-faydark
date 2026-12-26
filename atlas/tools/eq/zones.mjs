@@ -11,7 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..'); export const TMP = path
 export const TURN = new Set(['unrest', 'mistmoore', 'cazicthule']);
 // Unrest is entered through a square, zigzagging brick tunnel. Each zone holds one half and a copy of the other's; the real halves meet
 // at GATE (Unrest's own coordinates). Since Unrest is turned, its outer half is mirrored so that the way leads on to Cauldron instead of back.
-import { karnor, dreadlands } from './castle.mjs';
+import { karnor, dreadlands } from './castle.mjs'; import { bores, setRim, loopAt, LINK, tubes } from './bore.mjs'; import { river } from './river.mjs';
 export const TUNNEL_AT = [304, 2144, 90]; // Unrest's place seen from Cauldron
 /** centre line of the tunnel from the yard of Unrest to the open ground in Cauldron, each half in its own zone's coordinates */
 export const TUNNEL_WAY = { unrest: [[0, 70], [0, 30], [0, -40], [100, -40], [200, -10], [270, -10], [270, -77], [323, -77], [323, -107]], cauldron: [[627, 2005], [697, 2005], [697, 1935], [704, 1900], [690, 1860], [690, 1828], [684, 1800], [680, 1768], [680, 1715]] };
@@ -32,9 +32,6 @@ function way(z, meshes) { const W = WAY[z]; let host = null, land = null, n = 0;
   const add = ([m, mat, c], pts, uv, inside) => { const o = { ...m, pos: [], uv: uv.flat(), col: m.col ? pts.map(() => m.col[c]) : m.col, idx: [], pmat: [mat, mat] }; for (const [x, y, w] of pts) o.pos.push(-w, -x, y); const [a, b, d] = pts, u = b.map((e, k) => e - a[k]), w = d.map((e, k) => e - a[k]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], s = N.reduce((q, e, k) => q + e * (inside[k] - a[k]), 0); o.idx = s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]; o.pos = Float32Array.from(o.pos); meshes.push(o); };
   const [y0, y1] = W.y; for (const [xa, za, xb, zb, xi, zi] of W.walls) { const l = Math.hypot(xb - xa, zb - za) * W.k[0], h = (y1 - y0) * W.k[1]; add(host, [[xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za]], [[0, 0], [l, 0], [l, h], [0, h]], [xi, (y0 + y1) / 2, zi]); }
   if (W.floor) { const [, a, b, c, d] = W.floor; add(land, [[a, y0, c], [b, y0, c], [b, y0, d], [a, y0, d]], [[0, 0], [.65, 0], [.65, .7], [0, .7]], [(a + b) / 2, y0 + 10, (c + d) / 2]); } return n; }
-// East Commonlands and North Ro are joined by a long tunnel; it is an open canyon here, see GORGE in passes.mjs
-// rock towers that stand on the roof of that tunnel in the client: moved clear of the open canyon (south +, east +)
-const MOVE = { nro: [[-1445, -1948, -200], [-1477, -2053, -60], [-1612, -1967, -60], [-1509, -1876, 50], [-1327, -2005, -40], [-1324, -1913, 40], [-1277, -1955, 0, 60]] };
 const JOIN = { 'ecommons>nro': [-850, 1060, 0], 'nro>ecommons': [-1270, -1690, 0], 'freportw>ecommons': [-785, 28, -28], 'ecommons>freportw': [1565, 23, -54], 'freporte>nro': [689, 1236, -56], 'nro>freporte': [-349, -4054, -28], 'lfaydark>mistmoore': [-3360, 1180, 0], 'mistmoore>lfaydark': [128, -420, -182], 'dreadlands>karnor': [1846, -600, 23], 'karnor>dreadlands': [-530, -16, 0] };
 const GATE = { unrest: [323, -107, 0] }, TUNNEL = { unrest: (x0, x1, z0, z1, tex) => inTunnel(x0, x1, z0, z1) || /^(tile|palette)/.test(tex) || (/^topground2/.test(tex) && !(x1 < -262 && z0 > 590)) , // and the earth banks of its mounds, which the smooth terrain replaces
   // both neighbours of Freeport carry a copy of its outer wall; Freeport has the real one
@@ -64,7 +61,7 @@ export function loadZone(z) {
   const meshes = w.meshes(); const tex = new Map();
   const texInfo = (name) => { if (!name) return null; if (tex.has(name)) return tex.get(name); const im = decode(a.get(name)); let r = null; if (im) { if (/^ice\d/.test(name)) for (let i = 0; i < im.data.length; i += 4) if (im.data[i] > 200 && im.data[i + 1] < 40 && im.data[i + 2] > 200) { im.data[i] = 120; im.data[i + 1] = 158; im.data[i + 2] = 180; } let s = [0, 0, 0]; for (let i = 0; i < im.data.length; i += 4) for (let k = 0; k < 3; k++) s[k] += im.data[i + k]; const n = im.data.length / 4; r = { c: s.map((v) => v / n), im, small: resize(im, 32, 32).data }; } tex.set(name, r); return r; };
   for (const m of meshes) for (const mt of m.mats) { const t = texInfo(mt.tex); mt.info = t; mt.cls = mt.method === 0 ? { k: K.SKIP } : classify(mt.tex, t?.c); }
-  let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') ); if (MOVE[z]) for (const i of inst) { const m = MOVE[z].find((q) => Math.hypot(-i.y - q[0], -i.x - q[1]) < 4 && /^dtow/.test(i.name)); if (m) { i.x -= m[2]; i.y -= m[3] || 0; } }
+  let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
   // Freeport's floors, roofs and wall tops ("vltflor1", "brownrf1", "freetop1") carry shop names too: only its earth, grass and water beds are land
   if (/^freport/.test(z)) for (const m of meshes) for (const mt of m.mats) if (mt?.cls?.k === K.GROUND && !/^(dirt|grass|grs|aquaduc)/.test(mt.tex)) mt.cls = { k: K.STRUCT }; else if (/^aquad/.test(mt?.tex || '')) mt.cls = { k: K.GROUND, t: G.ROCK };
   if (TOWN.has(z)) masonry(meshes);
@@ -77,8 +74,10 @@ export function loadZone(z) {
   if (WAY[z]) way(z, meshes);
   if (z === 'karnor') karnor(meshes); if (z === 'dreadlands') dreadlands(meshes, inst);
   if (TUNNEL[z]) for (const m of meshes) if (!m.tunnel) for (let t = 0; t < m.pmat.length; t++) { const v = [0, 1, 2].map((q) => m.idx[t * 3 + q] * 3), X = v.map((i) => -m.pos[i + 1]), Z = v.map((i) => -m.pos[i]); if (TUNNEL[z](Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), m.mats[m.pmat[t]]?.tex || '')) for (let q = 1; q < 3; q++) m.idx[t * 3 + q] = m.idx[t * 3]; }
-  return { a, meshes, inst, texInfo };
+  if (z === 'butcher') for (let i = inst.length - 1; i >= 0; i--) if (/^btow/.test(inst[i].name)) inst.splice(i, 1); // the leaning rocks that look like giant stumps
+  bores(z, meshes, inst); if (z === 'firiona' || z === 'lakeofillomen') river(z, meshes); return { a, meshes, inst, texInfo };
 }
+{ let rim = null; setRim(() => rim ||= loopAt(tubes(loadZone('dreadlands').meshes), LINK.to, 40)); }
 
 /** fill cells below `lim` from their surroundings, coarse to fine */
 export function pushpull(src, W, H, lim) {
@@ -94,7 +93,7 @@ export const isPool = (z, x, y) => z === 'unrest' && Math.abs(x) <= 40 && y >= 2
 export function raster(z) {
   const { meshes, inst } = loadZone(z);
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const c = m.mats[m.pmat[t]]?.cls?.k; if (!c || c === K.WATER) continue; for (let q = 0; q < 3; q++) { const i = m.idx[t * 3 + q] * 3, X = -m.pos[i + 1], Z = -m.pos[i]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; } }
+  for (const m of meshes) if (m.tunnel !== 'bore') for (let t = 0; t < m.pmat.length; t++) { const c = m.mats[m.pmat[t]]?.cls?.k; if (!c || c === K.WATER) continue; for (let q = 0; q < 3; q++) { const i = m.idx[t * 3 + q] * 3, X = -m.pos[i + 1], Z = -m.pos[i]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; } }
   x0 = Math.floor(x0 / CELL) * CELL; z0 = Math.floor(z0 / CELL) * CELL; const W = Math.ceil((x1 - x0) / CELL) + 1, H = Math.ceil((z1 - z0) / CELL) + 1;
   const h = new Float32Array(W * H).fill(-1e6), rgb = new Uint8Array(W * H * 3), cls = new Uint8Array(W * H).fill(255), wat = new Float32Array(W * H).fill(-1e6), top = new Float32Array(W * H).fill(-1e6), face = new Uint8Array(W * H), sfl = new Float32Array(W * H).fill(1e6);
   const water = [], fl = new Float32Array(W * H).fill(-1e6); // water triangles; height of sloping streams and falls, which keep the client's own surface
@@ -104,7 +103,7 @@ export function raster(z) {
       const ax = -P[i0 * 3 + 1], az = -P[i0 * 3], ay = P[i0 * 3 + 2], bx = -P[i1 * 3 + 1], bz = -P[i1 * 3], by = P[i1 * 3 + 2], cx = -P[i2 * 3 + 1], cz = -P[i2 * 3], cy = P[i2 * 3 + 2];
       // orientation: client triangles are clockwise seen from their front
       const den = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(den) < 1e-3) continue; const up = den > 0; if (c.k === K.WATER && (mt.canal || isPool(z, ax, az))) continue;
-      const fall = c.k === K.WATER && (/fall|trfl/.test(mt.tex) || Math.abs(den) < 0.75 * Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)));
+      const fall = c.k === K.WATER && (/fall|trfl|stwt|wf00/.test(mt.tex) || Math.abs(den) < 0.75 * Math.hypot((by - ay) * (cz - az) - (cy - ay) * (bz - az), den, (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)));
       if (c.k === K.WATER && !fall) water.push(ax, ay, az, bx, by, bz, cx, cy, cz);
       const gx0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / CELL)), gx1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / CELL)), gz0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / CELL)), gz1 = Math.min(H - 1, Math.floor((Math.max(az, bz, cz) - z0) / CELL));
       const sm = mt.info?.small, U = m.uv, v3 = Math.abs(ay - by) + Math.abs(ay - cy);
@@ -114,7 +113,7 @@ export function raster(z) {
         if (c.k === K.WATER) { if (fall) { if (y > fl[o]) fl[o] = y; } else if (y > wat[o]) wat[o] = y; continue; }
         if (y > top[o]) { top[o] = y; face[o] = up ? 1 : 2; }
         if (c.k === K.STRUCT) { if (up && y < sfl[o]) sfl[o] = y; continue; }
-        if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v = Math.ceil(v) - v; const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; } } }
+        if (c.k === K.GROUND || c.k === K.LAVA) { if (!up) continue; if (y > h[o]) { h[o] = y; cls[o] = c.k === K.LAVA ? 100 : c.t; if (sm) { let u = U[i0 * 2] * l0 + U[i1 * 2] * l1 + U[i2 * 2] * l2, v = U[i0 * 2 + 1] * l0 + U[i1 * 2 + 1] * l1 + U[i2 * 2 + 1] * l2; u -= Math.floor(u); v = Math.ceil(v) - v; const s = (Math.min(31, v * 32 | 0) * 32 + Math.min(31, u * 32 | 0)) * 4; rgb[o * 3] = sm[s]; rgb[o * 3 + 1] = sm[s + 1]; rgb[o * 3 + 2] = sm[s + 2]; if (/^sfrg/.test(mt.tex)) cls[o] = sm[s] > sm[s + 1] ? G.ROCK : G.GRASS; /* the ragged edge between turf and rock */ } } }
       } } }
   // fill cut-outs under buildings, then keep the ground just below any street or floor close to it
   // level cities: a floor at the height of the nearest street has the ground right under it, not the slope of whatever lies

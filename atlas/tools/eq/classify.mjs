@@ -1,7 +1,7 @@
 // What is each client texture? Names in EverQuest are descriptive, colour settles the rest.
 export const G = { GRASS: 0, DIRT: 1, ROCK: 2, SAND: 3, SNOW: 4, FOREST: 5, MUD: 6, ASH: 7 };
 export const K = { SKIP: 0, WATER: 1, LAVA: 2, GROUND: 3, STRUCT: 4, GLOW: 5 };
-const WATER = /^(w\d*[ab]?|sw\d|agua\d*|water\w*|[a-z]{1,3}w1|vewater\d|evilwater\d|underwater\d|falls?\w*|wfall\w*|waterfall\w*|spwt\w*|bwtr\w*|swwater\w*|slime\w*|river\w*|icewater\w*|bhnwtr\w*|wtr\w*|blood\w*pool)$/;
+const WATER = /^(w\d*[ab]?|stwt\d*|w1ot|wf00s|sw\d|agua\d*|water\w*|[a-z]{1,3}w1|vewater\d|evilwater\d|underwater\d|falls?\w*|wfall\w*|waterfall\w*|spwt\w*|bwtr\w*|swwater\w*|slime\w*|river\w*|icewater\w*|bhnwtr\w*|wtr\w*|blood\w*pool)$/;
 const LAVA = /^(lava\w*|lav\d\w*|lva\d*)$/;
 const SKIP = /^(cloud\w*|sky\d*|clear|invis\w*|null|stars?\d*|moon\d*|sun|black|trans)$/;
 const STRUCT = /(wall|wal\d|wal[a-z]?$|roof|brick|brik|plank|wood|wd\d|floor|flr|flo\d|tile|door|dor|win|wind|marb|coble|cobble|cobbl|column|pillar|stair|step|bark|carpet|ceil|ceal|trim|board|statue|palace|dock|bridg|brid|rail|fence|metal|iron|steel|gold|straw|thatch|hay(?!plow)|canvas|tent|cloth|rug|banner|flag|torch|glass|crate|barrel|book|shel[fv]|bone(?!field)|skull|glyph|symbol|sign|paint|pict|port|pool|tower|build|house|hut|log|beam|post|arch|altar|coffin|chain|throne|block|combine|combrick|chkbord|pyram|ruin|city|cab[a-z]{2,}|sarwal|konwal|kurwal|twrf|nest|jam|side\d|kbark|step|walk|plat|ped\d|stage|web|egg|chmet|mount(?!rd)|cannon|bowl)/;
@@ -56,6 +56,10 @@ export function plant(n) {
   if (/^cactus/.test(n)) return 'cactus';
   return null;
 }
+/** which sort of conifer: heights, crowns and trunks follow the client's own models. h: how tall it stands, x, z: where, for the mixed ones */
+export function sort(n, h, x, z, s) { const k = plant(n); if (k !== 'fir') return k; const r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  if (s === 'butcher' && h < 46 && r < .22) return 'rowan'; // the small yellow trees by the crossroads
+  if (/^(rpine|nekpine|wardpine|treepine|rgpine|halpine|holepine|redwood)/.test(n)) return 'pine'; if (/cedar/.test(n)) return 'cedar'; if (/^(bpine|gpine)/.test(n)) return 'blue'; if (/^dpine/.test(n)) return r < .5 ? 'fir' : r < .8 ? 'cedar' : 'pine'; return k; }
 export const isRock = (n) => /^(warrock|frontrock|nrrock|bhrock|dnrock|sbrock|cbrock|icrock|skyrock|basalt|cscarrock|rock|boulder|erock|snrock|gdrock|stalag|frrock)/.test(n);
 // loose furniture and interior props: only worth drawing up close
 export const isProp = (n) => /(chair|table|bed\d|bunk|stool|drawer|chest|urn|bookcase|shelf|rug|torch|lamp|lant|candle|crate|barrel|bench|stove|oven|sign|plate|mug|bowl|pot\d|brazier|braz|keltorch|tapestry|curtain|crystal\d|bones?\d|skull|chain|weapon|sword|shield|anvil|forge|loom|kiln|fshop|bar\d|pawhook|coffin|cage|statue(small)?$|book|scroll|flask|bottle|pillow|desk|dresser|mirror|fireplace|arm\d|drop\d|steam|clock|hang)/.test(n);
