@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U } from './gfx.js';
 
-const cl = THREE.MathUtils.clamp, NONE = -1e9;
+const cl = THREE.MathUtils.clamp, NONE = -1e9, SUNK = { highpass: [-583, -904, 280, 1040] };
 const EYE = 5.5, VIEW = 9, TALL = 6.3, LOW = 4, R = 1.1; // feet: eyes when swimming, where one looks from on foot, height, how low one can duck, half a body's width
 const STEP = 2.8, PACE = 56, RUN = 2.3, SWIM = 15, G = 62, JUMP = 23, FLOAT = 4.6, FOV = 62;
 const FLAT = .35; // a surface steeper than this (cosine of its slope) is a wall
@@ -47,7 +47,9 @@ export class Walk {
   /** the nearest thing overhead: [height, is it water] */
   over(x, z, y, water) { let b = 1e9, w = false; for (let i = 0, o = 0; i < this.n; i++, o += 12) { if ((this.K[i] && !water) || Math.abs(this.T[o + 10]) < .15) continue; const h = this._y(o, x, z); if (h > y && h < b) { b = h; w = this.K[i] === 1; } } return [b, w]; }
   /** the ground itself, unless there is a room dug into it here */
-  land(x, z, y) { const a = this.app; if (a.mode !== 'world') return NONE; const h = a.land(x, z); for (const b of a.terrain.holes) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && h < (b[4] ?? 1e6)) return NONE; return y != null && y < h - 1 && a.hollow.about(x, y + 1.5, z) ? NONE : h; }
+  land(x, z, y) { const a = this.app; if (a.mode !== 'world') return NONE; const h = a.land(x, z); for (const b of a.terrain.holes) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && h < (b[4] ?? 1e6)) return NONE; if (y != null && y < h - 1 && a.hollow.about(x, y + 1.5, z)) return NONE; return this.sunk(x, z) && this.floor(x, z, h + 18) > h + .2 ? NONE : h; }
+  /** a town with streets of its own above the land: there the land under them is no ground */
+  sunk(x, z) { const o = this.app.W.zones; for (const k in SUNK) { const b = SUNK[k], [X, Z] = o[k].off; if (x > X + b[0] && z > Z + b[1] && x < X + b[2] && z < Z + b[3]) return true; } return false; }
   // under a pair of feet: five spots, so that no crack is fallen into
   under(x, z, top, y) { let b = NONE; const D = .55; for (const [i, j] of [[0, 0], [D, 0], [-D, 0], [0, D], [0, -D]]) b = Math.max(b, this.floor(x + i, z + j, top)); const h = this.land(x, z, y); this.soil = h <= top && h > b; return this.soil ? h : b; }
   // nearest point of triangle o to a point: distance squared, the way there in this.q

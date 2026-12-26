@@ -11,7 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..'); export const TMP = path
 export const TURN = new Set(['unrest', 'mistmoore', 'cazicthule']);
 // Unrest is entered through a square, zigzagging brick tunnel. Each zone holds one half and a copy of the other's; the real halves meet
 // at GATE (Unrest's own coordinates). Since Unrest is turned, its outer half is mirrored so that the way leads on to Cauldron instead of back.
-import { karnor, dreadlands } from './castle.mjs'; import { bores, setRim, loopAt, LINK, tubes } from './bore.mjs'; import { river } from './river.mjs';
+import { karnor, dreadlands } from './castle.mjs'; import { bores, setRim, loopAt, LINK, tubes } from './bore.mjs'; import { river } from './river.mjs'; import { CRAG, crag, rise } from './crag.mjs';
 export const TUNNEL_AT = [304, 2144, 90]; // Unrest's place seen from Cauldron
 /** centre line of the tunnel from the yard of Unrest to the open ground in Cauldron, each half in its own zone's coordinates */
 export const TUNNEL_WAY = { unrest: [[0, 70], [0, 30], [0, -40], [100, -40], [200, -10], [270, -10], [270, -77], [323, -77], [323, -107]], cauldron: [[627, 2005], [697, 2005], [697, 1935], [704, 1900], [690, 1860], [690, 1828], [684, 1800], [680, 1768], [680, 1715]] };
@@ -64,7 +64,7 @@ export function loadZone(z) {
   let inst = []; if (a.has('objects.wld')) inst = parseWLD(a.get('objects.wld')).instances().filter((i, k) => !(k === 0 && i.name === '') );
   // Freeport's floors, roofs and wall tops ("vltflor1", "brownrf1", "freetop1") carry shop names too: only its earth, grass and water beds are land
   if (/^freport/.test(z)) for (const m of meshes) for (const mt of m.mats) if (mt?.cls?.k === K.GROUND && !/^(dirt|grass|grs|aquaduc)/.test(mt.tex)) mt.cls = { k: K.STRUCT }; else if (/^aquad/.test(mt?.tex || '')) mt.cls = { k: K.GROUND, t: G.ROCK };
-  if (TOWN.has(z)) masonry(meshes);
+  if (TOWN.has(z)) masonry(meshes); if (CRAG[z]) crag(z, meshes, pushpull, inst);
   // the towers of the City of Mist float in the game, each on its own clod of earth: that earth belongs to the tower, not to the land
   if (z === 'citymist') for (const m of meshes) for (let t = 0; t < m.pmat.length; t++) { const mt = m.mats[m.pmat[t]]; if (mt?.cls?.k !== K.GROUND || Math.min(...[0, 1, 2].map((q) => m.pos[m.idx[t * 3 + q] * 3 + 2])) < 200) continue; let k = m.mats.findIndex((q) => q?.clod === mt.tex); if (k < 0) k = m.mats.push({ ...mt, cls: { k: K.STRUCT }, clod: mt.tex }) - 1; m.pmat[t] = k; }
   if (TURN.has(z)) { for (const p of new Set(meshes.map((m) => m.pos))) for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; p[i + 1] = -p[i + 1]; } for (const i of inst) { i.x = -i.x; i.y = -i.y; i.rot[2] += 180; } }
@@ -132,7 +132,8 @@ export function raster(z) {
   for (let i = 0; i < W * H; i++) if (h[i] < -1e5 && wat[i] < -1e5 && fl[i] > -1e5 && fl[i] > top[i]) { h[i] = g2[i] = Math.min(fl[i] - 3, Math.max(fl[i] - 10, g2[i])); face[i] = 1; cls[i] = G.ROCK; rgb[i * 3] = 104; rgb[i * 3 + 1] = 98; rgb[i * 3 + 2] = 84; }
   if (z === 'unrest') for (let i = 0; i < W * H; i++) if (isPool(z, x0 + (i % W) * CELL, z0 + (i / W | 0) * CELL)) { h[i] = 0; g2[i] = -0.6; face[i] = 1; }
   let nG = 0, nUp = 0, nDn = 0; for (let i = 0; i < W * H; i++) { if (h[i] > -1e5) nG++; if (face[i] === 1) nUp++; else if (face[i] === 2) nDn++; }
-  return { z, x0, z0, W, H, h, g: g2, rgb, cls, wat, top, face, sfl, water: new Float32Array(water), inst: inst.map((i) => ({ n: i.name, x: -i.y, y: i.z, z: -i.x, r: i.rot[2], rot: i.rot, s: i.scale })), stat: { ground: nG / (W * H), open: nUp / Math.max(1, nUp + nDn) } };
+  const out = { z, x0, z0, W, H, h, g: g2, rgb, cls, wat, top, face, sfl, water: new Float32Array(water), inst: inst.map((i) => ({ n: i.name, x: -i.y, y: i.z, z: -i.x, r: i.rot[2], rot: i.rot, s: i.scale })), stat: { ground: nG / (W * H), open: nUp / Math.max(1, nUp + nDn) } };
+  return CRAG[z] ? rise(z, out) : out;
 }
 
 export async function pool(file, jobs, data = {}, n = Math.min(10, os.cpus().length - 2)) { // simple worker pool: worker gets {job}, answers {job,res}
