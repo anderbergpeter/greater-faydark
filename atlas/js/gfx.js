@@ -4,13 +4,13 @@ import * as THREE from 'three';
 export const U = {
   uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3).normalize() }, uSunC: { value: new THREE.Color() }, uSkyC: { value: new THREE.Color() }, uHorC: { value: new THREE.Color() }, uGndC: { value: new THREE.Color() },
   uNoise: { value: null }, uShA: { value: null }, uShB: { value: null }, uShC: { value: null }, uShM: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] }, uShR: { value: new THREE.Vector3() }, uShOn: { value: 1 },
-  uHaze: { value: 1 }, uCloud: { value: 0.41 }, uIndoor: { value: 0 }, uClip: { value: 1e6 }, uLamp: { value: new THREE.Vector3() }, uLampR: { value: 600 }, uNight: { value: 0 }, uPx: { value: 1000 }, uClear: { value: 0 }, uUltra: { value: 0 }, uWet: { value: 0 },
+  uHaze: { value: 1 }, uCloud: { value: 0.41 }, uIndoor: { value: 0 }, uClip: { value: 1e6 }, uLamp: { value: new THREE.Vector3() }, uLampR: { value: 600 }, uNight: { value: 0 }, uPx: { value: 1000 }, uClear: { value: 0 }, uUltra: { value: 0 }, uWet: { value: 0 }, uFoot: { value: 0 },
 };
 export const CLOUD_Y = 6800;
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler3D;
-uniform vec3 uCam, uSun, uSunC, uSkyC, uHorC, uGndC, uShR, uLamp; uniform float uTime, uHaze, uCloud, uIndoor, uClip, uLampR, uNight, uShOn, uPx, uClear, uUltra, uWet;
+uniform vec3 uCam, uSun, uSunC, uSkyC, uHorC, uGndC, uShR, uLamp; uniform float uTime, uHaze, uCloud, uIndoor, uClip, uLampR, uNight, uShOn, uPx, uClear, uUltra, uWet, uFoot;
 uniform sampler2D uNoise; uniform sampler2DShadow uShA, uShB, uShC; uniform mat4 uShM[3];
 float sat(float x){ return clamp(x,0.,1.); }
 // the surface of the water seen from below: bright, wrinkled, and dark where it is looked at aslant

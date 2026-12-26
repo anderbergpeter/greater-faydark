@@ -47,3 +47,8 @@ footer > button { padding: 5px 11px; border-radius: 15px; color: var(--dim); } f
 
 .cred { margin: 12px 0 0; font-size: 12px; line-height: 1.45; color: var(--dim); }
 #note { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: rgba(16,20,24,.86); color: #f0eee4; font-size: 14px; line-height: 1.45; cursor: pointer; z-index: 6; } #note[hidden] { display: none; }
+
+/* on foot: nothing in the way of the view; a stick for the thumb on touch screens */
+.afoot #storeys, .afoot #conts, .afoot #search { display: none; } .afoot #view canvas { cursor: crosshair; }
+#stick { display: none; position: fixed; left: 26px; bottom: 92px; width: 116px; height: 116px; border-radius: 50%; background: rgba(14,19,22,.34); border: 1px solid var(--line); touch-action: none; } #stick i { position: absolute; left: 34px; top: 34px; width: 46px; height: 46px; border-radius: 50%; background: rgba(243,239,228,.5); }
+@media (pointer: coarse) { .afoot #stick { display: block; } }

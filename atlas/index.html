@@ -27,11 +27,14 @@
   <label id="trees" title="Hur mycket träd som visas (T stänger av och på)"><span>Träd</span><input id="treeamt" type="range" min="0" max="100" step="5" value="100" aria-label="Mängd träd"></label>
   <button id="b-names" aria-pressed="true" title="Namn (L)">Namn</button>
   <button id="b-clouds" aria-pressed="true" title="Moln (M)">Moln</button>
+  <button id="b-walk" aria-pressed="false" title="Landa och gå till fots (V)">Gå</button>
   <button id="b-fly" aria-pressed="false" title="Flyg fritt (F)">Flyg</button>
   <label id="gfx" title="Grafik: högre är vackrare men kräver ett starkare grafikkort (G stegar)"><span>Grafik</span><input id="gfxlev" type="range" min="0" max="4" step="1" value="2" aria-label="Grafik"><output id="gfxname">Medel</output></label>
   <button id="b-help" aria-pressed="false" title="Kontroller (H)">Hjälp</button>
   <button id="compass" title="Vrid mot norr (N)"><i></i></button>
 </footer>
+
+<div id="stick" aria-hidden="true"><i></i></div>
 
 <div id="note" role="status" hidden></div>
 
@@ -43,6 +46,7 @@
     <dt>Klick</dt><dd>Zoninfo. Dubbelklick zoomar in</dd>
     <dt>W A S D, Q E</dt><dd>Flytta och vrid</dd>
     <dt>F</dt><dd>Flyg fritt: styr med musen och WASD. E eller mellanslag uppåt, Q neråt, Shift ger fart, F avslutar</dd>
+    <dt>V</dt><dd>Gå till fots: du landar där du är. WASD går, musen tittar, Shift springer, mellanslag hoppar. I vatten simmar du. Gå genom en zongräns så kommer du in. V lyfter igen</dd>
     <dt>Pil ner / upp</dt><dd>Våningar i en dungeon. Zooma ut för att lämna den</dd>
     <dt>T</dt><dd>Träd av och på. Reglaget Träd väljer hur många som visas</dd>
     <dt>G</dt><dd>Nästa steg i grafiken. Reglaget Grafik går från mycket låg till mycket hög. Mycket hög kräver ett starkt grafikkort</dd>

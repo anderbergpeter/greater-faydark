@@ -38,6 +38,7 @@ export function classifyObj(n) { const t = n.replace(/\.(bmp|dds|tga)$/i, ''); i
 // ---------- objects ----------
 // species: which modern plant replaces the client's low-poly one
 export function plant(n) {
+  if (/^fir(tow|pole|const|board|wood)|^palamp/.test(n)) return null; // Firiona's palisade and Paineel's lamps, not firs and palms
   if (/^(nekpine|wardpine|treepine|rpine|bpine|gpine|dpine|rgpine|halpine|pine|cedar|dcedar|fir|spruce|evergr)/.test(n)) return 'fir';
   if (/^(rcedar|holepine|redwood$|trunk[2-5]$)/.test(n)) return 'fir';
   if (/^(paintree|purptree)/.test(n)) return 'oak';

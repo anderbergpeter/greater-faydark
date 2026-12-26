@@ -1,8 +1,8 @@
 // Public edition: draws our own pictures for the bank of North Freeport and the houses round its square (tex/bank.webp).
 // and with "estate" those for the inside of Unrest (tex/estate.webp, paintestate.mjs).
-// Everything is painted by code; nothing is taken from the client. Usage: node paint.mjs [estate|karnor]
-import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { estate } from './paintestate.mjs'; import { karnor } from './paintkarnor.mjs';
-const OTHER = { estate, karnor }, SET = OTHER[process.argv[2]] ? process.argv[2] : 'bank', OUT = path.resolve(import.meta.dirname, `../../tex/${SET}.webp`);
+// Everything is painted by code; nothing is taken from the client. Usage: node paint.mjs [estate|karnor|world]
+import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { estate } from './paintestate.mjs'; import { karnor } from './paintkarnor.mjs'; import { world } from './paintworld.mjs';
+const OTHER = { estate, karnor, world }, SET = OTHER[process.argv[2]] ? process.argv[2] : 'bank', OUT = path.resolve(import.meta.dirname, `../../tex/${SET}.webp`);
 function draw(other, rows) {
   const S = 512, COLS = 4, ROWS = rows, sheet = new OffscreenCanvas(S * COLS, S * ROWS), sg = sheet.getContext('2d'); let n = 0;
   const rnd = (s) => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s ^= s + Math.imul(s ^ s >>> 7, 61 | s); return ((s ^ s >>> 14) >>> 0) / 4294967296; };
@@ -42,6 +42,6 @@ function draw(other, rows) {
   page((g) => { g.fillStyle = 'rgb(44,44,28)'; g.fillRect(0, 0, S, S); const r = rnd(190); for (let i = 0; i < 5200; i++) { const x = r() * S, y = r() * S; g.strokeStyle = r() > .5 ? 'rgba(98,94,56,.4)' : 'rgba(10,10,6,.5)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .3) * 16, y + 12 + r() * 16); g.stroke(); } rough(g, 191, .4, 6); });
   return sheet.convertToBlob({ type: 'image/webp', quality: .86 });
 }
-const page = `<script>(${draw})(${OTHER[SET] || 'null'},${{ bank: 3, estate: 5, karnor: 4 }[SET]}).then((b)=>fetch('/p',{method:'POST',body:b})).catch((e)=>fetch('/e',{method:'POST',body:e.stack}))</script>`;
+const page = `<script>(${draw})(${OTHER[SET] || 'null'},${{ bank: 3, estate: 5, karnor: 4, world: 13 }[SET]}).then((b)=>fetch('/p',{method:'POST',body:b})).catch((e)=>fetch('/e',{method:'POST',body:e.stack}))</script>`;
 const srv = http.createServer((q, r) => { if (q.url === '/') { r.setHeader('content-type', 'text/html'); return r.end(page); } if (q.method === 'POST') { const c = []; q.on('data', (d) => c.push(d)); q.on('end', () => { r.end(); const b = Buffer.concat(c); if (q.url === '/p') { fs.writeFileSync(OUT, b); console.log(path.basename(OUT), b.length); } else console.error(b.toString()); ch.kill(); srv.close(); process.exit(q.url === '/p' ? 0 : 1); }); return; } r.statusCode = 404; r.end(); }).listen(8148);
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(fs.existsSync); const ch = spawn(exe, ['--headless=new', '--user-data-dir=' + path.join(os.tmpdir(), 'norrath-paint'), '--no-first-run', 'http://127.0.0.1:8148/'], { stdio: 'ignore' });

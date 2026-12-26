@@ -18,7 +18,8 @@ git och ska inte publiceras eller delas.
 Saknas `atlas/world/`, som på GitHub Pages, visas i stället `atlas/open/`. Den innehåller inga modeller eller
 texturer ur spelet: hus, murar, broar, dungeons och plan är nybyggda med egna ytor och CC0-texturer, och
 markfärgerna är egna. Formerna är uppmätta i spelet: terrängen, trädens platser och varje byggnads väggar, tak,
-höjder och material. Unrest är modellerat för hand efter samma mått. Små föremål är förenklade eller utelämnade.
+höjder och material. Unrest är modellerat för hand efter samma mått. Väggar, golv, tak och de flesta
+möbler följer de uppmätta formerna nära; statyer, stenblock, träd och ytornas bilder är egna.
 Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node atlas/tools/eq/build.mjs --open`.
 
 ## Styrning
@@ -30,6 +31,7 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | Klick, dubbelklick | Zoninfo, zooma in |
 | W A S D, Q E | Flytta och vrid |
 | F | Flyg fritt: mus och WASD, E eller mellanslag uppåt, Q neråt, Shift ger fart |
+| V, knappen Gå | Gå till fots i naturlig storlek: mus och WASD, Shift springer, mellanslag hoppar. Golv, trappor och väggar håller emot. V lyfter igen |
 | Pil ner / upp | Gå ner i närmaste dungeon, byt våning |
 | T, reglaget Träd | Träd av och på, eller hur många som visas |
 | L, M, N, H, / | Namn, moln, norr upp, hjälp, sök |
@@ -62,6 +64,10 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `places.json` | Zonernas fastlagda platser. Låser världen så att en ändrad zon inte knuffar de andra |
 | `paintestate.mjs`, `paintkarnor.mjs` | Bilderna till `tex/estate.webp` och `tex/karnor.webp` (`node paint.mjs estate` eller `karnor`) |
 | `open.mjs`, `opengeo.mjs` | Ritar den publika versionens byggnader och dungeons efter måtten |
+| `measured.mjs` | Lägger egna ytor på varje uppmätt vägg, golv och tak i den publika versionen, med zonens färgton, ljus från lampor och himmel, och syr ihop skarvarna så att inget glipar |
+| `surfaces.mjs` | Vilket material varje yta i spelet motsvarar bland våra egna, sorterat för hand |
+| `paintworld.mjs`, `means.json` | De egna ytorna i `tex/world.webp` (`node paint.mjs world`) och deras medelfärger |
+| `rays.mjs` | Strålar genom en zon: ljus, skugga och kontroll av genomsikt |
 | `labels.mjs` | Platsnamn och zonutgångar |
 
 **Exakt från spelet:** terräng, vägar, vatten, byggnader, dungeons och var varje träd står.
