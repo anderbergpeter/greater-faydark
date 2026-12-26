@@ -1,10 +1,10 @@
 // Public edition: draws our own pictures for the bank of North Freeport and the houses round its square (tex/bank.webp).
 // and with "estate" those for the inside of Unrest (tex/estate.webp, paintestate.mjs).
-// Everything is painted by code; nothing is taken from the client. Usage: node paint.mjs [estate]
-import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { estate } from './paintestate.mjs';
-const SET = process.argv[2] === 'estate' ? 'estate' : 'bank', OUT = path.resolve(import.meta.dirname, `../../tex/${SET}.webp`);
-function draw(other) {
-  const S = 512, COLS = 4, ROWS = other ? 5 : 3, sheet = new OffscreenCanvas(S * COLS, S * ROWS), sg = sheet.getContext('2d'); let n = 0;
+// Everything is painted by code; nothing is taken from the client. Usage: node paint.mjs [estate|karnor]
+import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { estate } from './paintestate.mjs'; import { karnor } from './paintkarnor.mjs';
+const OTHER = { estate, karnor }, SET = OTHER[process.argv[2]] ? process.argv[2] : 'bank', OUT = path.resolve(import.meta.dirname, `../../tex/${SET}.webp`);
+function draw(other, rows) {
+  const S = 512, COLS = 4, ROWS = rows, sheet = new OffscreenCanvas(S * COLS, S * ROWS), sg = sheet.getContext('2d'); let n = 0;
   const rnd = (s) => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s ^= s + Math.imul(s ^ s >>> 7, 61 | s); return ((s ^ s >>> 14) >>> 0) / 4294967296; };
   // tileable noise, 0..1
   const noise = (seed, base = 4, oct = 5) => { const out = new Float32Array(S * S); let A = 0; for (let o = 0, f = base, a = 1; o < oct; o++, f *= 2, a *= .55) { const r = rnd(seed + o * 97), g = Float32Array.from({ length: f * f }, r); A += a; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S * f, v = y / S * f, i = u | 0, j = v | 0; let s = u - i, t = v - j; s = s * s * (3 - 2 * s); t = t * t * (3 - 2 * t); const p = g[j * f + i], q = g[j * f + (i + 1) % f], k = g[(j + 1) % f * f + i], l = g[(j + 1) % f * f + (i + 1) % f]; out[y * S + x] += a * ((p * (1 - s) + q * s) * (1 - t) + (k * (1 - s) + l * s) * t); } } for (let i = 0; i < out.length; i++) out[i] /= A; return out; };
@@ -42,6 +42,6 @@ function draw(other) {
   page((g) => { g.fillStyle = 'rgb(44,44,28)'; g.fillRect(0, 0, S, S); const r = rnd(190); for (let i = 0; i < 5200; i++) { const x = r() * S, y = r() * S; g.strokeStyle = r() > .5 ? 'rgba(98,94,56,.4)' : 'rgba(10,10,6,.5)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .3) * 16, y + 12 + r() * 16); g.stroke(); } rough(g, 191, .4, 6); });
   return sheet.convertToBlob({ type: 'image/webp', quality: .86 });
 }
-const page = `<script>(${draw})(${SET === 'estate' ? estate : ''}).then((b)=>fetch('/p',{method:'POST',body:b})).catch((e)=>fetch('/e',{method:'POST',body:e.stack}))</script>`;
+const page = `<script>(${draw})(${OTHER[SET] || 'null'},${{ bank: 3, estate: 5, karnor: 4 }[SET]}).then((b)=>fetch('/p',{method:'POST',body:b})).catch((e)=>fetch('/e',{method:'POST',body:e.stack}))</script>`;
 const srv = http.createServer((q, r) => { if (q.url === '/') { r.setHeader('content-type', 'text/html'); return r.end(page); } if (q.method === 'POST') { const c = []; q.on('data', (d) => c.push(d)); q.on('end', () => { r.end(); const b = Buffer.concat(c); if (q.url === '/p') { fs.writeFileSync(OUT, b); console.log(path.basename(OUT), b.length); } else console.error(b.toString()); ch.kill(); srv.close(); process.exit(q.url === '/p' ? 0 : 1); }); return; } r.statusCode = 404; r.end(); }).listen(8148);
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(fs.existsSync); const ch = spawn(exe, ['--headless=new', '--user-data-dir=' + path.join(os.tmpdir(), 'norrath-paint'), '--no-first-run', 'http://127.0.0.1:8148/'], { stdio: 'ignore' });

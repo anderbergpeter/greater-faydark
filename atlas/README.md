@@ -35,7 +35,7 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | L, M, N, H, / | Namn, moln, norr upp, hjälp, sök |
 | Esc | Hela världen |
 
-`#gfaydark` i adressen öppnar en zon direkt. `?q=0`, `1` eller `2` väljer grafikkvalitet och `?t=18.5` klockslag. Knappen **Ultrarealistiskt** (eller U, eller `?ultra`) slår på volymmoln, solstrålar, speglingar, mjukare skuggor och tätare gräs. Det kräver ett starkt grafikkort: på en laptop med två grafikkort måste webbläsaren få det starka i Windows Inställningar, Bildskärm, Grafik.
+`#gfaydark` i adressen öppnar en zon direkt. `?t=18.5` väljer klockslag. Reglaget **Grafik** (eller G) går i fem steg från mycket låg till mycket hög. Mycket hög (eller `?ultra`) slår på volymmoln, solstrålar, speglingar, mjukare skuggor och tätare gräs. Det kräver ett starkt grafikkort: på en laptop med två grafikkort måste webbläsaren få det starka i Windows Inställningar, Bildskärm, Grafik.
 
 ## Hur världen byggs (`tools/eq/`)
 
@@ -57,6 +57,10 @@ Visa den lokalt med `http://localhost:8139/atlas/?open`. Bygg om den med `node a
 | `unrest.mjs` | Herrgården, häcklabyrinten och tunneln i Estate of Unrest |
 | `vault.mjs` | Banken i North Freeport och husen runt torget |
 | `paint.mjs` | Målar bankens egna bilder till `tex/bank.webp` (körs bara när de ändras) |
+| `castle.mjs` | Fogar ihop Karnor's Castle med muren och hallen i Dreadlands: portar, gård, vallgrav, tak och murarnas höjd |
+| `keep.mjs` | Karnor's Castle i den publika versionen: rum, möbler, facklor och ljus med egna ytor, och var kameran får gå under gården |
+| `places.json` | Zonernas fastlagda platser. Låser världen så att en ändrad zon inte knuffar de andra |
+| `paintestate.mjs`, `paintkarnor.mjs` | Bilderna till `tex/estate.webp` och `tex/karnor.webp` (`node paint.mjs estate` eller `karnor`) |
 | `open.mjs`, `opengeo.mjs` | Ritar den publika versionens byggnader och dungeons efter måtten |
 | `labels.mjs` | Platsnamn och zonutgångar |
 

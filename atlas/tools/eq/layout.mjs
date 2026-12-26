@@ -1,7 +1,7 @@
 // Step 2: place all zones in one world. Zone lines pull matching points together, footprints push apart.
 // Heights are solved the same way, with coastal zones pinned so that their sea lies at y = 0.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, TURN, TUNNEL_AT, CASTLE_AT, zoneData } from './zones.mjs';
+import { TMP, CELL, TURN, TUNNEL_AT, CASTLE_AT, zoneData } from './zones.mjs'; import { KARNOR_AT } from './castle.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'); const D = zoneData(path.join(ROOT, 'data/zones.json'), false);
 const OPEN = new Set('grobb halas qrg oggok qeynos qeynos2 freporte freportn freportw rivervale cazicthule felwithea felwitheb erudnext paineel crushbone mistmoore unrest cabeast cabwest citymist karnor kael highpass'.split(' '));
 const Z = {}; const U = 128;
@@ -87,6 +87,10 @@ console.log('unplaced', Object.keys(Z).filter((s) => !placed.has(s)));
 const gap = Es.map((e) => [Math.hypot(Z[e.a].off[0] + e.ax - Z[e.b].off[0] - e.bx, Z[e.a].off[1] + e.ay - Z[e.b].off[1] - e.by) | 0, e.a, e.b, Math.round(Z[e.a].y + e.az - Z[e.b].y - e.bz)]).sort((a, b) => b[0] - a[0]); console.log('kept together', RIGID.map((g) => g.map((q) => q[0]).join(' ')).join(' | ')); console.log('largest gaps', gap.filter((_, i) => i % 2 === 0).slice(0, 14).map((g) => g.join(' ')).join(' | '));
 { const all = lv; let b = [1e9, 1e9, -1e9, -1e9]; for (const z of all) { b = [Math.min(b[0], z.off[0] + z.r.x0), Math.min(b[1], z.off[1] + z.r.z0), Math.max(b[2], z.off[0] + z.r.x0 + z.r.W * CELL), Math.max(b[3], z.off[1] + z.r.z0 + z.r.H * CELL)]; } for (const z of Object.values(Z)) { z.off[0] -= (b[0] + b[2]) / 2; z.off[1] -= (b[1] + b[3]) / 2; } console.log('world extent', b.map((v) => v | 0)); }
 const out = {}; for (const z of Object.values(Z)) out[z.s] = { off: z.off.map((v) => Math.round(v / 8) * 8), y: Math.round(z.y * 10) / 10, kind: z.kind, city: z.city, sea: z.sea, parent: z.parent || null, turn: TURN.has(z.s) || undefined };
+// places.json holds where the zones ended up: a change in one zone must not push the rest of the world about. Take a zone's line away to have it placed anew.
+{ const at = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'places.json'))); for (const s in at) if (out[s]) { out[s].off = at[s].slice(0, 2); out[s].y = at[s][2]; } }
 { const c = out.cauldron, u = out.unrest; u.off = [c.off[0] + TUNNEL_AT[0], c.off[1] + TUNNEL_AT[1]]; u.y = Math.round((c.y + TUNNEL_AT[2]) * 10) / 10; } // the two halves of the tunnel fit exactly
 { const c = out.lfaydark, u = out.mistmoore; u.off = [c.off[0] + CASTLE_AT[0], c.off[1] + CASTLE_AT[1]]; u.y = Math.round((c.y + CASTLE_AT[2]) * 10) / 10; }
+{ const c = out.dreadlands, u = out.karnor; u.off = [c.off[0] + KARNOR_AT[0], c.off[1] + KARNOR_AT[1]]; u.y = Math.round((c.y + KARNOR_AT[2]) * 10) / 10; } // inside the castle wall
+{ const c = out.freportw, u = out.freportn; u.off = [c.off[0] + 616, c.off[1] - 672]; } // the walls of both passages meet: see TWIN in zones.mjs
 fs.writeFileSync(path.join(TMP, 'layout.json'), JSON.stringify(out)); const simple = {}; for (const s in out) simple[s] = out[s].off; fs.writeFileSync(path.join(TMP, 'off.json'), JSON.stringify(simple));

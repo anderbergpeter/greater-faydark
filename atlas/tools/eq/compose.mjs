@@ -1,7 +1,7 @@
 // Step 3: one height field for all of Norrath. Zones keep their own terrain; the land between them is
 // invented (mountains, coasts) and eroded so that it looks natural.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8';
-import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { footing, pad } from './foot.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
+import { TMP, CELL, loadZone, pushpull, EQ, zoneData } from './zones.mjs'; import { carve } from './passes.mjs'; import { footing, pad } from './foot.mjs'; import { OUT, TERRACE } from './castle.mjs'; import { G, plant } from './classify.mjs'; import { openS3D, parseWLD } from './s3d.mjs';
 export const S = 16; export const GX0 = -89088, GZ0 = -45056, GW = 11137, GH = 5633; // 16-unit grid (multiples of 1024 fit)
 const C = 64, CW = Math.ceil((GW - 1) * S / C) + 1, CH = Math.ceil((GH - 1) * S / C) + 1, Q = C / S;
 const t0 = Date.now(); const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
@@ -137,6 +137,8 @@ if (process.argv[1] === import.meta.filename) {
     for (let i = 0; i < add.length; i++) { H16[i] += add[i]; const v = H16[i]; if (v < mn) mn = v; if (v > mxh) mxh = v; } }
   // the hill by the pond of Unrest is as high as in the client, and the pond as deep before the passage into it: see grotto.mjs
   { const u = L.unrest, T = { 576: [-31], 592: [-30], 608: [6, 0], 624: [14, 2], 640: [18, 6], 656: [21, 11, 0], 672: [23, 16, 1], 688: [26, 17, 1], 704: [29, 17, 4], 720: [24, 13, 0], 736: [29, 16, 0], 752: [21, 8, 0], 768: [12, 0] }; for (const z in T) T[z].forEach((v, i) => { const o = Math.round((+z + u.off[1] - GZ0) / S) * GW + Math.round((-296 + 16 * i + u.off[0] - GX0) / S); H16[o] = v + u.y; }); }
+  // the terrace of Karnor's Castle is level; inside the walls everything down to the moat and the catacombs is built, so the ground keeps clear of it
+  { const u = L.karnor, at = (v, k) => Math.round((v + u.off[k] - (k ? GZ0 : GX0)) / S); for (let j = at(TERRACE[1], 1); j <= at(TERRACE[3], 1); j++) for (let i = at(TERRACE[0], 0); i <= at(TERRACE[2], 0); i++) { const x = GX0 + i * S - u.off[0], z = GZ0 + j * S - u.off[1]; H16[j * GW + i] = u.y + (x > OUT[0] + 10 && x < OUT[2] - 10 && z > OUT[1] + 10 && z < OUT[3] - 10 ? -80 : -2.5); } }
   const city = new Uint8Array(GW * GH); for (let i = 0; i < city.length; i++) city[i] = sw[i] > 20 ? 1 : 0; const pass = carve({ H: H16, typ, lake, city, GW, GH, GX0, GZ0, S, D: zoneData(path.resolve(import.meta.dirname, '../../data/zones.json')), L, fbm, log, rim: se, zoneAt: (o) => SURF[zid[Math.min(CH - 1, Math.round((o / GW | 0) / Q)) * CW + Math.min(CW - 1, Math.round((o % GW) / Q))]] });
   // keep dry land clear of the surf except at the actual shore
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const o = y * GW + x; if (typ[o] === 2 || typ[o] === 3 || H16[o] < 0.5 || H16[o] > 8) continue; const c = Math.min(CH - 1, Math.round(y / Q)) * CW + Math.min(CW - 1, Math.round(x / Q)); if (lm[c] > 0) { const f = Math.min(7, inn[c] * 0.022); if (H16[o] < f) H16[o] = f + H16[o] * 0.12; } }

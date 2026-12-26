@@ -3,7 +3,7 @@
 // on under its buildings and a little beyond them, and the hill outside starts from there.
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'; import { TMP, CELL, LEVEL, loadZone } from './zones.mjs'; import { K } from './classify.mjs';
 // meant to hang (the tree city), or built up in their own way
-const SKIP = new Set(['gfaydark', 'mistmoore', 'unrest', 'kedge']); const ROCKY = /rock|clif|mount|cave|boulder/;
+const SKIP = new Set(['gfaydark', 'mistmoore', 'unrest', 'kedge', 'karnor']); const ROCKY = /rock|clif|mount|cave|boulder/;
 export const PAD = 8; // cells of room round the zone for the hill to begin in
 export function pad(r, P = PAD) { const { W, H } = r, w = W + 2 * P, h = H + 2 * P, o = { ...r, W: w, H: h, x0: r.x0 - P * CELL, z0: r.z0 - P * CELL }; const near = (v, n) => Math.min(n - 1, Math.max(0, v - P));
   for (const [k, e, n] of [['h', -1e6, 1], ['g', null, 1], ['rgb', 0, 3], ['cls', 255, 1], ['wat', -1e6, 1], ['top', -1e6, 1], ['face', 0, 1], ['sfl', 1e6, 1]]) { const a = r[k], b = new a.constructor(w * h * n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const inside = x >= P && y >= P && x < W + P && y < H + P, i = near(y, H) * W + near(x, W); for (let q = 0; q < n; q++) b[(y * w + x) * n + q] = inside || e === null ? a[i * n + q] : e; } o[k] = b; } return o; }

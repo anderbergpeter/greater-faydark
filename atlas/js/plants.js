@@ -86,7 +86,7 @@ export class Plants {
   setVisible(v) { this.group.visible = v; this.sg.visible = v; }
 }
 // unrest is the manor: hall, corner towers, back wing and the eight-sided tower
-export const FLOORS = { unrest: [[-69.5, 494, 69.5, 651], [-77.5, 483, -50.5, 510], [50.5, 483, 77.5, 510], [-20.5, 650, 99, 709.5], [-109.5, 680, -20, 710], [-95, 665.5, -35, 724.5], [-80, 650.5, -50, 739.5], [-102, 673, -28, 717], [-87, 658, -43, 732]], freportn: [[195.9, 13.5, 252.5, 70.5], [205, -38, 248, 13.5], [97.5, 55.5, 154.5, 126.5], [167.5, 69.5, 224.5, 126.5], [111.5, -84.5, 168.5, -13.5]] };
+export const FLOORS = { karnor: [[-790, -537, 980, 506]], unrest: [[-69.5, 494, 69.5, 651], [-77.5, 483, -50.5, 510], [50.5, 483, 77.5, 510], [-20.5, 650, 99, 709.5], [-109.5, 680, -20, 710], [-95, 665.5, -35, 724.5], [-80, 650.5, -50, 739.5], [-102, 673, -28, 717], [-87, 658, -43, 732]], freportn: [[195.9, 13.5, 252.5, 70.5], [205, -38, 248, 13.5], [97.5, 55.5, 154.5, 126.5], [167.5, 69.5, 224.5, 126.5], [111.5, -84.5, 168.5, -13.5]] };
 const rng = (e) => { for (const a of [e.p, e.q]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(4, e.n * 4)); } };
 const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967295; };
 function dirOf(i, j) { const u = i / (FR - 1) * 2 - 1, v = j / (FR - 1) * 2 - 1; const x = (u + v) / 2, z = (u - v) / 2; return new THREE.Vector3(x, Math.max(0, 1 - Math.abs(x) - Math.abs(z)), z).normalize(); }

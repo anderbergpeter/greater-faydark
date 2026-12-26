@@ -1,7 +1,9 @@
 // Rooms below the ground that lie under the open world (the cellar of the Estate of Unrest): where the camera may go down, and how far.
 // data/hollow.json: per zone a grid of cells with [floor, ceiling, ...] in the zone's own heights, written by tools/eq/estate.mjs
 export class Hollow {
-  constructor(J, zones, ground) { this.ground = ground; const at = (b, o) => b.map((v, i) => v + o[i & 1]); this.l = Object.entries(J).filter(([s]) => zones[s]).flatMap(([s, l]) => [l].flat().map((g) => ({ ...g, x: g.x + zones[s].off[0], z: g.z + zones[s].off[1], y: zones[s].y, gate: g.gate && at(g.gate, zones[s].off), wet: (g.wet || []).map((b) => [...at(b.slice(0, 4), zones[s].off), b[4] + zones[s].y]) }))); }
+  constructor(J, zones, ground) { this.ground = ground; const at = (b, o) => b.map((v, i) => v + o[i & 1]); this.l = Object.entries(J).filter(([s]) => zones[s]).flatMap(([s, l]) => [l].flat().map((g) => ({ ...g, x: g.x + zones[s].off[0], z: g.z + zones[s].off[1], y: zones[s].y, level: g.level && [...at(g.level.slice(0, 4), zones[s].off), g.level[4] + zones[s].y], gate: g.gate && at(g.gate, zones[s].off), wet: (g.wet || []).map((b) => [...at(b.slice(0, 4), zones[s].off), b[4] + zones[s].y]) }))); }
+  /** where a building carries its own floor over cellars and moats: the height one walks at, else far down */
+  level(x, z) { for (const { level: g } of this.l) if (g && x > g[0] && x < g[2] && z > g[1] && z < g[3]) return g[4]; return -1e9; }
   // the room that holds this point: [floor, ceiling]
   cell(x, y, z) { for (const g of this.l) { const i = Math.floor((x - g.x) / g.s), j = Math.floor((z - g.z) / g.s); if (i < 0 || j < 0 || i >= g.w || j >= g.h) continue; const c = g.cells[j * g.w + i]; if (c) for (let k = 0; k < c.length; k += 2) if (y > c[k] + g.y - 1.5 && y < c[k + 1] + g.y + .5) return [c[k] + g.y, c[k + 1] + g.y]; } return null; }
   // the same, but not closer to a wall than a foot or so
