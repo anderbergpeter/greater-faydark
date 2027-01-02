@@ -1,5 +1,34 @@
 [
  {
+  "v": "0.1.283",
+  "at": "2027-01-02T15:23Z",
+  "new": [
+   "Gear is no longer a beta"
+  ]
+ },
+ {
+  "v": "0.1.282",
+  "at": "2027-01-02T15:18Z",
+  "new": [
+   "Live: when the game has written nothing for ten minutes, the page opens with the whole world and not where you were last. The map follows you as soon as you play"
+  ]
+ },
+ {
+  "v": "0.1.281",
+  "at": "2027-01-02T15:15Z",
+  "new": [
+   "Gear can be found with the search engines"
+  ]
+ },
+ {
+  "v": "0.1.280",
+  "at": "2027-01-02T14:57Z",
+  "new": [
+   "A link to a zone shows that zone also while Live is on. Press Live, and the map follows you again",
+   "The line about Live and Gear comes when you open your second zone, not at once"
+  ]
+ },
+ {
   "v": "0.1.279",
   "at": "2027-01-02T14:37Z",
   "new": [
