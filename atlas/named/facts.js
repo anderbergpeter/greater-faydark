@@ -60,7 +60,7 @@ export class Facts {
       a.onfocus = () => { if (a.matches(':focus-visible')) this.show(a); }; a.onblur = () => { if (!this.held) this.hide(); };
       a.onclick = (e) => { if (!touch) return; e.preventDefault(); touch = false; if (this.of === a) this.hide(); else this.show(a, true); };
     }
-    root.addEventListener('scroll', () => this.hide(), { passive: true });
+    if (root.nfScroll) root.removeEventListener('scroll', root.nfScroll); /* a card is written anew many times over */ root.addEventListener('scroll', root.nfScroll = () => { if (performance.now() > (this.calm || 0)) this.hide(); }, { passive: true });
   }
   /** what stands in an item window. As in the game: O and X in the corners, the name in the bar, white lines on black. A line of many numbers breaks between them, never inside one. `href`: a window that stays, with a cross and the way to the wiki */
   face(n, href) {

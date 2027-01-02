@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.1.285",
+  "at": "2027-01-02T17:55Z",
+  "new": [
+   "Live shows the real way out of the Howling Stones, the Crypt of Dalnir, Kurn's Tower, Old Sebilis, Chardok, Veeshan's Peak, the Temple of Veeshan and the Plane of Fear",
+   "The three teleporters in the wings of the Howling Stones are there, and take you back to where you came in",
+   "Live says \"Swim up\" in a waterfall, and says where the known way ends instead of \"You are there\" too early",
+   "Live remembers whom it was leading you to when the page is loaded again, and the window of an item stays open while the log goes on",
+   "Live and Gear have links to the code, so that anybody can check what the page does with the log"
+  ]
+ },
+ {
   "v": "0.1.284",
   "at": "2027-01-02T15:54Z",
   "new": [
