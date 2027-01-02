@@ -43,7 +43,7 @@
  "sro": {"to":["innothule","oasis"],"no":[]},
  "steamfont": {"to":["akanon","lfaydark"],"no":[]},
  "stonebrunt": {"to":["warrens"],"no":[]},
- "swampofnohope": {"to":["cabeast","fieldofbone","firiona"],"no":["dugroz"]},
+ "swampofnohope": {"to":["cabeast","fieldofbone","firiona","trakanon"],"no":["dugroz"]},
  "timorous": {"to":["oasis","overthere","firiona"],"no":["a-spiroc-watcher"]},
  "tox": {"to":["erudnext","kerraridge","paineel"],"no":[]},
  "trakanon": {"to":["emeraldjungle","sebilis","swampofnohope"],"no":[]},
