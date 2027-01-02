@@ -1,5 +1,12 @@
 [
  {
+  "v": "0.1.282",
+  "at": "2027-01-02T15:18Z",
+  "new": [
+   "Live: when the game has written nothing for ten minutes, the page opens with the whole world and not where you were last. The map follows you as soon as you play"
+  ]
+ },
+ {
   "v": "0.1.281",
   "at": "2027-01-02T15:15Z",
   "new": [
