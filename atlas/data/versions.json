@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.1.280",
+  "at": "2027-01-02T14:57Z",
+  "new": [
+   "A link to a zone shows that zone also while Live is on. Press Live, and the map follows you again",
+   "The line about Live and Gear comes when you open your second zone, not at once"
+  ]
+ },
+ {
   "v": "0.1.279",
   "at": "2027-01-02T14:37Z",
   "new": [
